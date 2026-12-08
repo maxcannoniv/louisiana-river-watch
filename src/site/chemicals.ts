@@ -1,7 +1,7 @@
 // Chemical pages: every chemical facilities in the river parishes reported to TRI, alphabetically, and one page per chemical.
 // Chemicals may be described by their pounds; facilities on these pages are listed alphabetically, never ranked.
 import * as db from "./db.ts";
-import { page, recordPath } from "./render.ts";
+import { page, recordPath, clip } from "./render.ts";
 import { columns, type Pt } from "./charts.ts";
 import { whatIs, term, LOL_SRC } from "./explain.ts";
 import { esc, softCase, PARISH_LABEL, slugify, fmtNum } from "./format.ts";
@@ -43,7 +43,7 @@ export async function chemicalPage(slug: string): Promise<string | null> {
     return `<tr><td><a href="${facilityPath(f.trifd, f.facility_name)}">${esc(softCase(f.facility_name))}</a></td><td>${esc(PARISH_LABEL(f.parish).replace(" Parish", ""))}</td><td class="n"><a href="${esc(recordPath("tri", f.doc_ctrl_num, [softCase(f.facility_name), name, String(f.year)]))}">${f.year}</a></td><td class="n">${fmtNum(f.air, 0)}${u}</td><td class="n">${fmtNum(f.water, 0)}${u}</td></tr>`; }).join("")}</tbody></table>
   ${rqBlock(d.rq as any[], name)}
   <h2>About this chemical</h2><p>For what ${esc(name)} is, how it is used, and what health agencies say about it, see the U.S. Agency for Toxic Substances and Disease Registry's <a href="https://wwwn.cdc.gov/TSP/ToxFAQs/ToxFAQsLanding.aspx" rel="nofollow">ToxFAQs</a> and EPA's <a href="https://iris.epa.gov/AtoZ/" rel="nofollow">IRIS assessments</a>, where one exists. Pounds released, by themselves, do not show the concentration of a chemical in air or water, or anyone's exposure.</p>`;
-  return page({ title: `${name}: releases reported in the Louisiana river parishes (EPA TRI)`, path: chemicalPath(name), body,
+  return page({ title: `${name}: releases reported in the Louisiana river parishes (EPA TRI)`, shortTitle: clip(name, 30) + ": releases in the river parishes", path: chemicalPath(name), body,
     description: `Pounds of ${name} that facilities in the Louisiana river parishes reported releasing to air, water and land each year, from the EPA Toxics Release Inventory, with the facilities that reported it.` });
 }
 // EPA's List of Lists entries for the chemical's CAS number. Shown as listed; never compared with the yearly TRI totals.

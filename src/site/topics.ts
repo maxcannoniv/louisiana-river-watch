@@ -104,6 +104,7 @@ export function dowPage(actions: any[], rec?: { r: any; fits: any } | null): str
   <div class="stats"><div class="stat"><b>${fmtNum(tot24)} lb</b><span>1,4-dioxane released in 2024, company-reported</span></div>
   <div class="stat"><b>${fmtNum(t24.water)} lb</b><span>of that to water in 2024</span></div>
   <div class="stat"><b>${ratio}×</b><span>2024 total compared with 2022, both company-reported</span></div></div>
+  <p class="note">Source: Union Carbide's 2024 TRI form for 1,4-dioxane, <a href="${esc(envForm("1324222834780"))}" rel="nofollow">form 1324222834780 in EPA Envirofacts</a>; 2022 total from <a href="${esc(envForm("1322220809089"))}" rel="nofollow">form 1322220809089</a>. Every form is listed below the chart.</p>
   <div class="box"><p>The quantities shown on this page are reported under the applicable government reporting program. They do not establish the concentration of 1,4-dioxane in nearby outdoor air, surface water, groundwater, or drinking water. They also do not establish whether, or to what extent, nearby residents were exposed or experienced health effects. Chemical hazard classifications describe a chemical's potential to cause harm under certain conditions; they are not evidence of exposure or harm at a particular location.</p></div>
   ${chart()}
   <table><thead><tr><th>Year</th><th class="n">Fugitive air (lb)</th><th class="n">Stack air (lb)</th><th class="n">Water (lb)</th><th class="n">Total (lb)</th><th>TRI form</th></tr></thead><tbody>${triRows}</tbody></table>
@@ -131,7 +132,7 @@ export function dowPage(actions: any[], rec?: { r: any; fits: any } | null): str
   ${["15208665", "14852192", "14962744", "15029610", "15056691"].map(d => `<li>${link(edms(d), `LDEQ EDMS document ${d}`)}</li>`).join("")}
   <li>${link(IRIS, "EPA IRIS: 1,4-Dioxane")}</li></ul>
   <p>See also: <a href="${REGION_PATH}">1,4-dioxane releases reported by all facilities in the Louisiana river parishes</a>.</p>`;
-  return page({ title, description: desc, path: DOW_PATH, body, jsonld: [artLd, faqLd], fullTitle: true });
+  return page({ title, description: desc, path: DOW_PATH, body, jsonld: [artLd, faqLd], fullTitle: true, shortTitle: "Union Carbide (Dow) Hahnville 1,4-dioxane: the records" });
 }
 
 // ---------- region page: every 1,4-dioxane TRI reporter in the river parishes ----------
@@ -163,7 +164,7 @@ export function regionPage(rows: any[], years: { lo: number | null; hi: number |
   <p>EPA's Integrated Risk Information System classifies 1,4-dioxane as "likely to be carcinogenic to humans" (${link(IRIS, "EPA IRIS")}). This classification is about the chemical in general. It does not describe exposure or health effects from the releases listed on this page.</p>
   <div class="box"><p>The quantities shown on this page are reported by facilities under the applicable government reporting program. They do not establish the concentration of 1,4-dioxane in nearby outdoor air, surface water, groundwater, or drinking water. They also do not establish whether, or to what extent, nearby residents were exposed or experienced health effects. Chemical hazard classifications describe a chemical's potential to cause harm under certain conditions; they are not evidence of exposure or harm at a particular location.</p></div>
   <p>See also: <a href="${DOW_PATH}">the Union Carbide (Dow) Hahnville plant's 1,4-dioxane records</a>.</p>`;
-  return page({ title, description: desc, path: REGION_PATH, body, fullTitle: true,
+  return page({ title, description: desc, path: REGION_PATH, body, fullTitle: true, shortTitle: "1,4-dioxane releases in the Louisiana river parishes (TRI)",
     jsonld: { "@context": "https://schema.org", "@type": "Dataset", name: title, description: desc, url: BASE + REGION_PATH, isAccessibleForFree: true, creator: { "@type": "Organization", name: SITE },
       spatialCoverage: "Mississippi River parishes, Louisiana", temporalCoverage: ys.length ? `${ys[0]}/${ys[ys.length - 1]}` : undefined } });
 }

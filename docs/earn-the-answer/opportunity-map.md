@@ -23,7 +23,7 @@ All demand figures are `unknown`: no keyword, AI-volume or Search Console data w
 | D11 | What's being permitted near me, and when can I comment? | unknown | missing / evidence | U2 · Ready | new /permits · proposed |
 | D12 | Records for other high-interest stories (e.g. chloroprene, ethylene oxide) | news-driven (hyp.) | partial / evidence | E1, E6 · Ready | topic pages · proposed |
 | D13 | Can I download the data for a facility or parish? | unknown | missing / authority | U4 · Ready | CSV links + Dataset JSON-LD · proposed |
-| D14 | Neutral numbers for the "Cancer Alley" corridor | high (hyp.) | partial / authority | E1–E3 · Ready | owner decision on wording |
+| D14 | Neutral numbers for the "Cancer Alley" corridor | high (hyp.) | partial / none | E1–E3 · Ready | retired 2026-12-08 (owner: no term) |
 
 ---
 
@@ -80,7 +80,7 @@ All demand figures are `unknown`: no keyword, AI-volume or Search Console data w
 - **Owned vs outside:** Owned /records/nrc/{id} (`partial`) · Outside: NRC spreadsheets, NOAA IncidentNews
 - **Gap route & evidence:** `discovery` · E3
 - **Audits:** Crawler `fail`: all 3,629 NRC sitemap URLs 301 to a dated URL; Near-me and map links also redirected → fixed in W1
-- **Release:** W1 (`releases/2026-12-08-sitemap-nrc-redirects.md`) · Status `ready` (PR open) · Decision `pending`
+- **Release:** W1 (`releases/2026-12-08-sitemap-nrc-redirects.md`) · Status `live` 2026-12-08 · Decision `pending` (review 2026-12-22)
 
 ### D7 · What do the record terms mean?
 - **Origin:** `existing-footprint` · Owned /glossary (`complete`) · Crawler `warn` (68-char title) · Mobile `untested` · Route `none`
@@ -132,4 +132,4 @@ All demand figures are `unknown`: no keyword, AI-volume or Search Console data w
 - **Origin:** `whitespace` *(SERP: Wikipedia, ProPublica, DSCEJ, HRW rank; no neutral records page)*
 - **Owned vs outside:** Owned home + /parishes (`partial`: data exists, term not used) · Outside: Wikipedia, ProPublica
 - **Gap route & evidence:** `authority` · owner decision: whether to name the term at all (it carries framing)
-- **Release:** W11 (blocked on owner decision)
+- **Release:** W11 · Status `retired` 2026-12-08: owner prefers not to use the term. Home and /parishes stay the neutral answer.

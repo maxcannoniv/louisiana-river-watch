@@ -159,11 +159,35 @@ const SITE_LD = [{ "@context": "https://schema.org", "@type": "WebSite", name: S
   { "@context": "https://schema.org", "@type": "Organization", name: SITE, url: BASE + "/", email: "contact@louisianariverwatch.com", contactPoint: { "@type": "ContactPoint", contactType: "corrections", email: "contact@louisianariverwatch.com", url: BASE + "/contact" } }];
 // Tables scroll sideways inside their own box on narrow screens instead of widening the page.
 const wrapTables = (h: string) => h.replace(/<table\b/g, `<div class="tw"><table`).replace(/<\/table>/g, "</table></div>");
-export function page(o: { title: string; description?: string; path: string; body: string; jsonld?: object | object[]; fullTitle?: boolean; hero?: string }) {
+// Shorten at a word boundary for <title> (search results cut titles near 60 characters).
+export function clip(s: string, n: number) { if (s.length <= n) return s; const c = s.slice(0, Math.max(1, n - 1)); const i = c.lastIndexOf(" "); return (i > n * 0.6 ? c.slice(0, i) : c).replace(/[\s,:;(\-]+$/, "") + "…"; }
+const TITLE_MAX = 60;
+// <title>: the page title plus the site name when it fits; else the title alone; else the page's own short title.
+function docTitle(o: { title: string; path: string; fullTitle?: boolean; shortTitle?: string }) {
+  if (o.path === "/" || o.fullTitle) return o.title.length <= TITLE_MAX || !o.shortTitle ? o.title : o.shortTitle;
+  const full = `${o.title} | ${SITE}`;
+  if (full.length <= TITLE_MAX) return full;
+  if (o.title.length <= TITLE_MAX || !o.shortTitle) return o.title;
+  return o.shortTitle;
+}
+// Short <title> for a record page. Neutral wording only: facility, item, date, figure as reported.
+export function recordTitle(r: FeedRow): string {
+  const fit = (head: string, tail: string) => clip(head, Math.max(18, TITLE_MAX - tail.length)) + tail;
+  if (r.kind === "tri") { // chemical and year first, then the figure, then the facility (cut last)
+    const n = r.b === null ? null : Number(r.b);
+    const unit = /gram/i.test(r.c || "") ? "g" : /pound/i.test(r.c || "") || !r.c ? "lb" : unitWord(r.c, n ?? 0);
+    return clip(`${r.a}, ${r.e}: ${n === null ? "TRI form filed" : `${fmtNum(n)} ${unit} reported`} by ${softCase(r.subject)}`, TITLE_MAX);
+  }
+
+  if (r.kind === "echo") return fit(softCase(r.subject), `: ${r.a ? softCase(r.a) : echoKindWord(r.c)}, ${fmtDate(r.d)}`);
+  const near = softCase(r.subject) || PARISH_LABEL(r.parish);
+  return clip(`NRC report near ${near}, ${fmtDate(r.d)}`, TITLE_MAX);
+}
+export function page(o: { title: string; description?: string; path: string; body: string; jsonld?: object | object[]; fullTitle?: boolean; hero?: string; shortTitle?: string }) {
   const robots = indexable(o.path) ? "index,follow,max-snippet:-1" : "noindex,nofollow";
   const on = (h: string) => (h === "/" ? o.path === "/" : o.path === h || o.path.startsWith(h + "/"));
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(o.title)}${o.path === "/" || o.fullTitle ? "" : " | " + SITE}</title>
+<title>${esc(docTitle(o))}</title>
 <meta name="robots" content="${robots}">${o.description ? `<meta name="description" content="${esc(o.description)}">` : ""}
 <link rel="canonical" href="${esc(BASE + o.path)}">${GSV ? `<meta name="google-site-verification" content="${esc(GSV)}">` : ""}<meta name="theme-color" content="#fffff8">
 <link rel="icon" href="data:image/svg+xml,${encodeURIComponent(LOGO.replace('aria-hidden="true"', 'xmlns="http://www.w3.org/2000/svg"'))}">
@@ -272,7 +296,8 @@ export function fitsTable(r: any, f: any) {
 export function triPage(d: any, path: string) {
   const r = d.r; const u = r.unit; const fac = softCase(r.facility_name);
   const air = r.fugitive_air === null && r.stack_air === null ? null : (Number(r.fugitive_air) || 0) + (Number(r.stack_air) || 0);
-  const h = headline({ kind: "tri", rid: r.doc_ctrl_num, d: null, parish: r.parish, subject: r.facility_name, a: r.chemical, b: r.onsite_total === null ? null : String(r.onsite_total), c: u, e: String(r.year), waterbody: null });
+  const fr: FeedRow = { kind: "tri", rid: r.doc_ctrl_num, d: null, parish: r.parish, subject: r.facility_name, a: r.chemical, b: r.onsite_total === null ? null : String(r.onsite_total), c: u, e: String(r.year), waterbody: null };
+  const h = headline(fr);
   const where = [softCase(r.city), r.parish ? PARISH_LABEL(r.parish) : null].filter(Boolean).join(", ");
   const summary = `${esc(fac)}${where ? ` (${esc(where)})` : ""} reported to the EPA Toxics Release Inventory that it released ${fmtNum(r.onsite_total)} ${unitWord(u, Number(r.onsite_total))} of ${esc(r.chemical)} on site in ${r.year}. `
     + `Of that, the facility reported ${fmtNum(air)} ${unitWord(u, air)} to air and ${fmtNum(r.water)} ${unitWord(u, Number(r.water))} to water. `
@@ -307,7 +332,7 @@ export function triPage(d: any, path: string) {
   ${d.sameYear.length ? `<h2>Other chemicals this facility reported for ${r.year}</h2><ul>${d.sameYear.map((x: any) => `<li><a href="${esc(recordPath("tri", x.doc_ctrl_num, [fac, x.chemical, String(r.year)]))}">${esc(x.chemical)}</a> <span class="note">${fmtNum(x.onsite_total)} ${unitWord(x.unit)} on site</span></li>`).join("")}</ul>` : ""}
   ${TRI_CONTEXT}<p class="note">The newest TRI reporting year loaded on this site is ${hi}; EPA publishes each year's TRI data the following year. Quantities are shown in the unit the facility reported (${esc(unitWord(u))}).</p>
   ${provenance("tri", `Reporting year ${r.year}`, d.loaded)}`;
-  return page({ title: h, description: summary.replace(/<[^>]+>/g, "").slice(0, 300), path, body, jsonld: ld(h, `${r.year}-12-31`, summary.replace(/<[^>]+>/g, ""), path) });
+  return page({ title: h, shortTitle: recordTitle(fr), description: summary.replace(/<[^>]+>/g, "").slice(0, 300), path, body, jsonld: ld(h, `${r.year}-12-31`, summary.replace(/<[^>]+>/g, ""), path) });
 }
 
 export function echoPage(d: any, path: string) {
@@ -333,7 +358,7 @@ export function echoPage(d: any, path: string) {
   ${d.tri.length ? `<h2>TRI reports from this facility</h2><ul>${d.tri.map((x: any) => `<li><a href="${esc(recordPath("tri", x.doc_ctrl_num, [fac, x.chemical, String(x.year)]))}">${x.year}: ${esc(x.chemical)}</a> <span class="note">${fmtNum(x.onsite_total)} ${unitWord(x.unit)} on site (facility-reported)</span></li>`).join("")}</ul>` : ""}
   <h2>What this record does not show</h2><div class="box"><p>ECHO lists the date, statute, agency, action type and any penalty. It does not include the enforcement document or say what the action was about. For state-led actions the document is generally filed in LDEQ's document system under the facility. An ECHO listing records an agency enforcement step; it is not by itself a finding that a law was violated, and the facility may have contested or resolved it. Legal status is only what the action type and the underlying document state. ECHO is one database and does not represent this facility's entire compliance history.</p>${ENF_CONTEXT}</div>
   ${provenance("echo", `Action dated ${fmtDate(r.action_date)}`, d.loaded)}`;
-  return page({ title: h, description: summary.replace(/<[^>]+>/g, "").slice(0, 300), path, body, jsonld: ld(h, isoDate(r.action_date), summary.replace(/<[^>]+>/g, ""), path) });
+  return page({ title: h, shortTitle: recordTitle(fr), description: summary.replace(/<[^>]+>/g, "").slice(0, 300), path, body, jsonld: ld(h, isoDate(r.action_date), summary.replace(/<[^>]+>/g, ""), path) });
 }
 
 export function nrcPage(d: any, path: string) {
@@ -359,5 +384,5 @@ export function nrcPage(d: any, path: string) {
   ])}
   <h2>What this record does not show</h2><div class="box"><p><strong>Initial NRC report, not independently verified by Louisiana River Watch.</strong> This is the report as first received. It does not show whether a release was confirmed, its final size, or any agency follow-up. The caller's free-text description is not shown on this site because it can include personal information; it is in the NRC spreadsheet linked above.</p>${NRC_CONTEXT}</div>
   ${provenance("nrc", `Report year ${r.report_year}`, d.loaded)}`;
-  return page({ title: h, description: summary.replace(/<[^>]+>/g, "").slice(0, 300), path, body, jsonld: ld(h, isoDate(r.incident_at), summary.replace(/<[^>]+>/g, ""), path) });
+  return page({ title: h, shortTitle: recordTitle(fr), description: summary.replace(/<[^>]+>/g, "").slice(0, 300), path, body, jsonld: ld(h, isoDate(r.incident_at), summary.replace(/<[^>]+>/g, ""), path) });
 }
