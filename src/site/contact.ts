@@ -19,11 +19,11 @@ function limited(ip: string) {
 const TOPICS: [string, string][] = [["correction", "Report an error or correction"], ["question", "Question about the data"], ["other", "Other"]];
 
 export function contactBody(state: "form" | "sent" | "error" = "form", msg = "", prefill: Record<string, string> = {}) {
-  if (state === "sent") return `<h1>Thank you</h1><p class="lead">Your message was received. Corrections are checked against the source records, and any change is noted on the page with the date.</p><p><a href="/">Back to the overview</a></p>`;
+  if (state === "sent") return `<div class="sent" role="status"><div class="tick" aria-hidden="true">✓</div><div><h1>Message sent</h1><p>Thank you. Your message was received${prefill.email ? `. Any reply will go to ${esc(prefill.email)}` : ""}. Corrections are checked against the source records, and any change is noted on the page with the date.</p></div></div><p><a href="/">Back to the overview</a> · <a href="/contact">Send another message</a></p>`;
   const v = (k: string) => esc(prefill[k] || "");
   return `<h1>Contact and corrections</h1>
 <p class="lead">If a record or figure on this site looks wrong, tell us which page and what the source shows. Corrections are checked against the source record and noted on the page with the date. You can also email <a href="mailto:contact@louisianariverwatch.com">contact@louisianariverwatch.com</a>.</p>
-${state === "error" ? `<p class="box"><strong>${esc(msg)}</strong></p>` : ""}
+${state === "error" ? `<p class="err" role="alert"><strong>Not sent.</strong> ${esc(msg)}</p>` : ""}
 <form method="post" action="/contact" class="contact">
 <label>Topic<select name="topic">${TOPICS.map(([k, l]) => `<option value="${k}"${prefill.topic === k ? " selected" : ""}>${l}</option>`).join("")}</select></label>
 <label>Page on this site (optional)<input name="page_url" maxlength="300" value="${v("page_url")}" placeholder="https://louisianariverwatch.com/records/..."></label>
@@ -31,12 +31,13 @@ ${state === "error" ? `<p class="box"><strong>${esc(msg)}</strong></p>` : ""}
 <label>Your name (optional)<input name="name" maxlength="120" value="${v("name")}"></label>
 <label>Your email, if you want a reply (optional)<input name="email" type="email" maxlength="200" value="${v("email")}"></label>
 <label class="hp" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label>
-<button type="submit">Send</button>
+<button type="submit">Send message</button>
 <p class="note">What you send is stored privately and used only to review and answer your message. It is not published.</p>
-</form>`;
+</form>
+<script>document.querySelector("form.contact").addEventListener("submit",function(){var b=this.querySelector("button");b.disabled=true;b.textContent="Sending…"});</script>`;
 }
 
-export const CONTACT_CSS = `form.contact{display:grid;gap:14px;max-width:640px}form.contact label{display:grid;gap:4px;font-weight:600;font-size:.92rem}form.contact input,form.contact select,form.contact textarea{font:inherit;font-weight:400;padding:9px 10px;border:1px solid #c9d2de;border-radius:6px}form.contact button{justify-self:start;padding:10px 22px;background:#0f2a4a;color:#fff;border:0;border-radius:6px;font:inherit;font-weight:600;cursor:pointer}form.contact .hp{position:absolute;left:-9999px}`;
+export const CONTACT_CSS = `form.contact{display:grid;gap:14px;max-width:640px}form.contact label{display:grid;gap:4px;font-weight:600;font-size:.92rem}form.contact input,form.contact select,form.contact textarea{font:inherit;font-weight:400;padding:9px 10px;border:1px solid #c9d2de;border-radius:6px}form.contact button{justify-self:start;padding:10px 22px;background:#0f2a4a;color:#fff;border:0;border-radius:6px;font:inherit;font-weight:600;cursor:pointer}form.contact .hp{position:absolute;left:-9999px}form.contact button:disabled{opacity:.6;cursor:wait}.sent{display:flex;gap:16px;align-items:flex-start;background:#eaf7ee;border:1px solid #9fd8b0;border-radius:10px;padding:20px 22px;margin-bottom:16px}.sent h1{margin:0 0 6px;font-size:1.6rem}.sent p{margin:0}.sent .tick{flex:none;width:40px;height:40px;border-radius:50%;background:#1f8a4c;color:#fff;display:grid;place-items:center;font-size:1.3rem;font-weight:700}.err{background:#fdecec;border:1px solid #f1a9a9;border-radius:8px;padding:12px 14px}`;
 
 export async function handleContact(req: Request): Promise<{ state: "sent" | "error"; msg?: string; prefill?: Record<string, string> }> {
   const len = Number(req.headers.get("content-length") || 0);
@@ -55,8 +56,10 @@ export async function handleContact(req: Request): Promise<{ state: "sent" | "er
     VALUES (${topic}, ${d.name || null}, ${d.email || null}, ${d.page_url || null}, ${d.message}, ${ip}, ${(req.headers.get("user-agent") || "").slice(0, 300)})`;
   console.log(new Date().toISOString(), "contact message received", topic);
   await notify(topic, d).catch(e => console.error("contact notify failed", e));
-  return { state: "sent" };
+  return { state: "sent", prefill: { email: okAddr(d.email) ? d.email : "" } };
 }
+
+const okAddr = (e: string) => /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(e);
 
 // Optional: email a copy to contact@ through Resend when RESEND_API_KEY is set on the site service.
 async function notify(topic: string, d: Record<string, string>) {
