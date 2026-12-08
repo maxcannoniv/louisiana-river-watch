@@ -75,4 +75,12 @@ dl.gloss{margin:0;max-width:46em}dl.gloss dt{font-style:italic;margin-top:14px}d
 tr.grp th{font:600 .82rem var(--sans);color:var(--ink);padding-top:14px;border-bottom:1px solid var(--line)}
 @media (max-width:860px){.trio{grid-template-columns:minmax(0,1fr);gap:26px}}
 ul.qs{list-style:none;padding:0;margin:6px 0 0;columns:2;column-gap:36px;max-width:none}ul.qs li{break-inside:avoid;padding:7px 0;border-top:1px solid var(--line)}
-@media (max-width:600px){ul.qs{columns:1}.mt .sp,.mt .yrs,.mt .srcc{display:none}.tw .mt td:first-child{white-space:normal}.mt td.n{white-space:nowrap}}`;
+.dash{margin-top:6px}.dgrp{margin:22px 0 0}.dgrp h3{font:600 .8rem var(--sans);letter-spacing:.06em;text-transform:uppercase;color:var(--ink);margin:0 0 10px;padding-bottom:6px;border-bottom:1px solid var(--ink);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.dgrp h3 span{font-weight:400;text-transform:none;letter-spacing:0;color:var(--muted)}
+.dash .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:22px 28px;border:0;padding:0;margin:0}.tile{padding:4px 0 8px;border-bottom:1px solid #e4e1d6;display:flex;flex-direction:column}
+.tile .tl{font:.95rem/1.3 var(--serif);min-height:2.6em}.tile .big{font:400 2rem/1.1 var(--serif);font-variant-numeric:tabular-nums;margin-top:6px}
+.tile .yr{font:.8rem var(--sans);color:var(--muted);margin:2px 0 8px}.tile .so{font:.75rem var(--sans);color:var(--muted);margin-top:2px}.tile .pl{font:.78rem/1.4 var(--sans);color:var(--muted);margin-top:6px}
+svg.tb{width:100%;max-width:280px;height:auto;display:block;overflow:visible}.tb .b{fill:#b9b6ab}.tb .b.lt{fill:var(--data)}.tb .b.pt{fill:var(--data-light)}
+.tb .v{font:10px var(--sans);fill:var(--muted);text-anchor:middle;font-variant-numeric:tabular-nums}.tb .v.lt{fill:var(--ink);font-weight:600}.tb .y{font:10px var(--sans);fill:var(--muted);text-anchor:middle}.tb .base{stroke:#8a877d;stroke-width:1}
+@media (max-width:860px){.dash .tiles{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:600px){ul.qs{columns:1}.dash .tiles{grid-template-columns:1fr}.tile .tl{min-height:0}.mt .sp,.mt .yrs,.mt .srcc{display:none}.tw .mt td:first-child{white-space:normal}.mt td.n{white-space:nowrap}}`;

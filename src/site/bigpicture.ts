@@ -67,6 +67,39 @@ function increaseList(rows: any[], medium: "water" | "air", lo: number) {
 // The same measures at every level (river parishes, parish): one row each, the latest complete year, a sparkline of
 // every year, and the source. Rows are in a fixed order by source, never sorted by size.
 type MRow = { group: string; label: string; plain: string; pts: Pt[]; fmt: (n: number) => string; src: string };
+// Compact bar labels for the dashboard tiles: 34M, 6.7M, 492, 1.4k, $0.9M.
+const compact = (n: number, money = false) => { const a = Math.abs(n), p = money ? "$" : "";
+  return a >= 1e6 ? `${p}${(n / 1e6).toFixed(a >= 1e7 ? 0 : 1).replace(/\.0$/, "")}M` : a >= 1e4 ? `${p}${Math.round(n / 1e3)}k` : a >= 1e3 ? `${p}${(n / 1e3).toFixed(1).replace(/\.0$/, "")}k` : `${p}${Math.round(n)}`; };
+// A tile's chart: one bar per year on a zero baseline, each bar labeled with its value and year. The latest full year
+// is in ink, earlier years gray, a year in progress lighter with "so far". No axis or gridlines.
+function tileBars(pts: Pt[], money: boolean, label: string) {
+  const n = pts.length; if (!n) return "";
+  const W = 260, H = 92, top = 16, bot = 18, gap = 8, bw = Math.min(34, (W - gap * (n - 1)) / n), max = Math.max(1, ...pts.map(p => p.v ?? 0));
+  const lastFull = pts.map(p => !p.note && p.v !== null).lastIndexOf(true);
+  const xs = (i: number) => i * (bw + gap);
+  const bars = pts.map((p, i) => { const x = xs(i), cx = x + bw / 2, yb = H - bot;
+    const h = p.v && p.v > 0 ? Math.max(1.5, (p.v / max) * (yb - top)) : 0;
+    const cls = p.note ? "pt" : i === lastFull ? "lt" : "";
+    return `${h ? `<rect class="b ${cls}" x="${x.toFixed(1)}" y="${(yb - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}"/>` : ""}`
+      + `<text class="v ${cls}" x="${cx.toFixed(1)}" y="${(yb - h - 4).toFixed(1)}">${p.v === null ? "–" : compact(p.v, money)}</text>`
+      + `<text class="y" x="${cx.toFixed(1)}" y="${H - 4}">${p.note ? `${p.x}*` : p.x}</text>`; }).join("");
+  const w = xs(n - 1) + bw;
+  return `<svg class="tb" viewBox="0 0 ${w.toFixed(1)} ${H}" role="img" aria-label="${esc(label)}: ${esc(pts.map(p => `${p.x}${p.note ? ` (${p.note})` : ""} ${p.v === null ? "no data" : p.v}`).join(", "))}"><line class="base" x1="0" x2="${w.toFixed(1)}" y1="${H - bot}" y2="${H - bot}"/>${bars}</svg>`;
+}
+function dashboard(rows: MRow[], table: string) {
+  const groups: { name: string; src: Set<string>; rows: MRow[] }[] = [];
+  for (const r of rows) { let g = groups.find(x => x.name === r.group); if (!g) groups.push(g = { name: r.group, src: new Set(), rows: [] }); g.rows.push(r); g.src.add(r.src); }
+  const tile = (r: MRow) => { const full = r.pts.filter(p => !p.note && p.v !== null), a = full.at(-1), b = full.at(-2), cur = r.pts.at(-1);
+    const money = r.fmt(1).startsWith("$");
+    return `<div class="tile"><div class="tl">${r.label}</div>
+      ${a ? `<div class="big">${r.fmt(a.v!)}</div><div class="yr">in ${a.x}${b && b.v !== null ? ` · ${b.x}: ${r.fmt(b.v)}` : ""}</div>` : `<div class="big">–</div><div class="yr">no full year in the data</div>`}
+      ${tileBars(r.pts, money, r.plain)}
+      ${cur && cur.note && cur.v !== null ? `<div class="so">* ${cur.x} ${esc(cur.note)}: ${r.fmt(cur.v)}</div>` : ""}
+      <div class="pl">${esc(r.plain)}</div></div>`; };
+  return `<div class="dash">${groups.map(g => `<section class="dgrp"><h3>${esc(g.name)}<span>Source: ${esc([...g.src].join("; "))}</span></h3><div class="tiles">${g.rows.map(tile).join("")}</div></section>`).join("")}</div>
+  <p class="how">How to read this: each tile is one measure, always in this order. The large number is the most recent complete year, shown next to the year before. The bars show every year, each labeled with its value; bars start at zero and each tile has its own scale. A starred, lighter bar is a year still in progress. Pounds are summed across different chemicals, which differ in their properties, so a pound total is a count of reported weight, not a measure of risk. Underlined terms link to the <a href="/glossary">glossary</a>.</p>
+  <details class="tv"><summary>Show as table</summary>${table}</details>`;
+}
 function measuresTable(m: { tri: any[]; nrc: any[]; echo: any[]; insp?: any[]; dmr?: any[] }, opt: { facility?: boolean; hasEcho?: boolean; hasDmr?: boolean } = {}) {
   const hiNow = new Date().getUTCFullYear();
   const tlo = Number(m.tri[0]?.year ?? hiNow - 5), thi = Number(m.tri.at(-1)?.year ?? tlo);
@@ -103,8 +136,8 @@ function measuresTable(m: { tri: any[]; nrc: any[]; echo: any[]; insp?: any[]; d
     const so = cur && cur.note && cur.v !== null ? `<span class="pl">${cur.x} so far: ${r.fmt(cur.v)}</span>` : "";
     return `${r.group ? `<tr class="grp"><th colspan="5" scope="colgroup">${esc(r.group)}</th></tr>` : ""}<tr><td>${r.label}<span class="pl">${esc(r.plain)}</span></td>
       <td class="n">${last ? `${r.fmt(last.v!)}<span class="pl">${last.x}</span>` : "–"}${so}</td><td class="sp">${sp}</td><td class="yrs note">${full.length ? `${full[0].x}–${full.at(-1)!.x}` : ""}</td><td class="note srcc">${r.src}</td></tr>`; }).join("");
-  return `<table class="mt"><thead><tr><th>Measure</th><th class="n">Latest full year</th><th class="sp">Each year</th><th class="yrs">Years</th><th class="srcc">Source</th></tr></thead><tbody>${body}</tbody></table>
-  <p class="how">How to read this: each row is one measure, always in this order. "Latest full year" is the most recent complete year in the data. The small bars show every year in the range, one bar per year, each row on its own scale; the darkest bar is the latest year. Pounds are summed across different chemicals, which differ in their properties, so a pound total is a count of reported weight, not a measure of risk. Underlined terms link to the <a href="/glossary">glossary</a>.</p>`;
+  const table = `<table class="mt"><thead><tr><th>Measure</th><th class="n">Latest full year</th><th class="sp">Each year</th><th class="yrs">Years</th><th class="srcc">Source</th></tr></thead><tbody>${body}</tbody></table>`;
+  return dashboard(rows, table);
 }
 const QUESTIONS = (y: number) => `<ul class="qs">
   <li><a href="/parishes">What has been reported in my parish?</a></li>
@@ -183,7 +216,7 @@ export async function home() {
   const body = `${trio(trioCells)}
   ${panel({ id: "map", kicker: "Where the records are", title: "Facilities and incident reports along the river", sub: `Open a parish or a dot for its records, or look up what is <a href="/near">near a ZIP code</a>.`, body: await mapFor() })}
   ${panel({ kicker: "Start here", title: "Questions these records can answer", body: QUESTIONS(hiNow) })}
-  ${panel({ id: "measures", kicker: "Eleven river parishes", title: "The records in numbers", sub: "The same measures appear on every parish page. Each comes from one government source, named in the last column; this site only adds them up.", body: measuresTable(ms) })}
+  ${panel({ id: "measures", kicker: "Eleven river parishes", title: "The records in numbers", sub: "The same measures appear on every parish page. Each comes from one government source, named above each group; this site only adds them up.", body: measuresTable(ms) })}
   ${panel({ kicker: `Toxics Release Inventory · ${hi}`, title: "Reported increases in releases to water", sub: `Facility and chemical pairs with the biggest rise in pounds reported released to water from ${hi - 1} to ${hi}, as the facilities reported them to EPA. Changes from year to year can reflect changes in a facility's production, estimation method or reporting, not only in releases. The small chart shows ${lo}–${hi}; a flat gray mark means no form that year.`, body: increaseList(incW, "water", lo) })}
   ${panel({ kicker: `Toxics Release Inventory · ${hi}`, title: "Reported increases in releases to air", sub: `Same method, for reported fugitive and stack air releases. Changes from year to year can reflect changes in a facility's production, estimation method or reporting, not only in releases.`, body: increaseList(incA, "air", lo) + `<div class="cta"><a class="more" href="/facilities">Facility directory →</a></div>` })}
   ${panel({ kicker: "Latest", title: "Recent records above size thresholds", sub: `Reported TRI increases of at least 1,000 lb to water or 10,000 lb to air, listed penalties of $10,000 or more, and NRC reports where the caller said 100+ gallons reached water. <a href="/about#size">How the thresholds work</a>.`, body: feedList(notable.rows) + `<div class="cta"><a class="more" href="/records?notable=1">All records above the thresholds →</a><a class="more" href="/records">Every record →</a></div>` })}`;
