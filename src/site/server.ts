@@ -73,7 +73,7 @@ async function route(req: Request): Promise<Response> {
     const { f, rows, total, form } = await feedFor(u);
     const title = f.parish ? `All records: ${PARISH_LABEL(f.parish)}` : "All records";
     return html(page({ title, path: "/records", description: "Every EPA and National Response Center record on this site for the Louisiana river parishes, newest first, each linked to its source.",
-      body: `<h1>All records</h1><p>Every record on the site, newest first. "Notable" keeps only large reported increases, penalties of $10,000 or more, and spill reports of 100+ gallons reaching water (<a href="/about#notable">rule</a>).</p>${notableToggle(f, "/records")}${form}${feedList(rows)}${pager(f, total, "/records")}` }));
+      body: `<h1>All records</h1><p class="lead">Every record on the site, newest first. "Notable" keeps only large reported increases, penalties of $10,000 or more, and spill reports of 100+ gallons reaching water (<a href="/about#notable">rule</a>).</p>${notableToggle(f, "/records")}${form}<section class="panel">${feedList(rows)}${pager(f, total, "/records")}</section>` }));
   }
   if (path === "/facilities") return html(await bp.facilities(u));
   let fm = /^\/facilities\/([0-9A-Z]+)(?:-[a-z0-9-]*)?$/.exec(path);
@@ -90,7 +90,7 @@ async function route(req: Request): Promise<Response> {
     const base = `/parishes/${m[1]}`;
     const [{ f, rows, total, form }, overview] = await Promise.all([feedFor(u, base, parish), bp.parishOverview(parish)]);
     return html(page({ title: `${PARISH_LABEL(parish)}: environmental records`, path: base, description: `Reported toxic releases, spill reports and enforcement actions for ${PARISH_LABEL(parish)}, Louisiana, by year, from EPA and National Response Center records.`,
-      body: `<p class="note"><a href="/parishes">Parishes</a></p><h1>${esc(PARISH_LABEL(parish))}</h1>${overview}<h2 class="section">Records</h2>${notableToggle(f, base)}${form}${feedList(rows)}${pager(f, total, base)}` }));
+      body: `<div class="crumb"><a href="/parishes">Parishes</a></div><h1>${esc(PARISH_LABEL(parish))}</h1><p class="lead">Toxic releases, spill reports and enforcement actions recorded for ${esc(PARISH_LABEL(parish))}.</p>${overview}<section class="panel"><div class="kicker">Records</div><h2>Every record for this parish</h2>${notableToggle(f, base)}${form}${feedList(rows)}${pager(f, total, base)}</section>` }));
   }
 
   m = /^\/records\/(tri|echo|nrc)\/([0-9a-f]+)(?:-[a-z0-9-]*)?$/.exec(path);
