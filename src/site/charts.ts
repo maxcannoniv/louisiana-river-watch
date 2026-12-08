@@ -50,6 +50,7 @@ export const CHART_CSS = `
 .chart .hit:hover .bar,.chart .hit:focus .bar{fill:#1b64be}.chart .hit:focus{outline:none}.chart .hit:focus rect{stroke:#1b64be;stroke-width:1}
 details.tv{font-size:.85rem;margin-top:8px}details.tv summary{cursor:pointer;color:#5f7184;font-weight:600}details.tv table{max-width:420px}
 .meter{display:inline-block;width:120px;height:8px;background:#e6eef9;border-radius:4px;vertical-align:middle;margin-right:8px}.meter span{display:block;height:8px;background:#257de0;border-radius:4px}
+@media (max-width:860px){.chart .ax{font-size:19px}.chart .vl{font-size:20px}.chart.small .ax{font-size:12px}.chart.small .vl{font-size:13px}}
 #tip{position:fixed;pointer-events:none;background:#191919;color:#fff;font-size:13px;padding:5px 8px;border-radius:4px;display:none;z-index:9;max-width:280px}
 `;
 export const CHART_JS = `<div id="tip" role="status"></div><script>(()=>{const t=document.getElementById('tip');const show=(e,el)=>{t.textContent=el.dataset.tip;t.style.display='block';const r=el.getBoundingClientRect();const x=e&&e.clientX?e.clientX:r.left+r.width/2,y=e&&e.clientY?e.clientY:r.top;t.style.left=Math.min(innerWidth-290,x+12)+'px';t.style.top=(y-36)+'px'};document.querySelectorAll('[data-tip]').forEach(el=>{el.addEventListener('pointermove',e=>show(e,el));el.addEventListener('focus',()=>show(null,el));el.addEventListener('pointerleave',()=>t.style.display='none');el.addEventListener('blur',()=>t.style.display='none')})})()</script>`;

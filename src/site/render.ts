@@ -110,9 +110,31 @@ footer{background:var(--navy);color:rgba(255,255,255,.72);font-size:.88rem;paddi
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:16px}.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px}
 .card .who{font-size:.9rem;color:var(--muted);margin-bottom:6px}.card .big{font-size:1.5rem;font-weight:650}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:16px 0}
-@media (max-width:860px){.split{grid-template-columns:1fr}.facts-side{border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:18px;flex-direction:row;flex-wrap:wrap;gap:18px 28px}
- .tiles{grid-template-columns:1fr}.rlist li{grid-template-columns:22px minmax(0,1fr) 120px}.fig{overflow-x:auto}.fig svg.chart{min-width:540px}.rlist .sp{display:none}form.filters{grid-template-columns:1fr 1fr}form.filters label.q{grid-column:span 2}footer .cols{grid-template-columns:1fr}}
-@media (max-width:600px){.wrap{padding:0 16px}.hero{padding:30px 0 84px}.hero h1{font-size:1.7rem}.panel{padding:20px 18px}header.top .wrap{gap:14px}.brand span{display:none}dl.facts{grid-template-columns:1fr}dl.facts dt{margin-top:6px}h1{font-size:1.55rem}}
+.navt,.navbtn{display:none}
+.tw{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:.4em 0}.tw table{margin:0}
+@media (max-width:860px){.split{grid-template-columns:minmax(0,1fr)}.facts-side{border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:18px;flex-direction:row;flex-wrap:wrap;gap:18px 28px}
+ .tiles{gap:12px}.tile{padding:16px 16px}.tile .big{font-size:1.7rem}.rlist li{grid-template-columns:22px minmax(0,1fr) 120px}.rlist .sp{display:none}form.filters{grid-template-columns:1fr 1fr}form.filters label.q{grid-column:span 2}footer .cols{grid-template-columns:1fr}
+ header.top .wrap{justify-content:space-between}
+ .navbtn{display:inline-flex;align-items:center;gap:8px;color:#fff;font-size:.92rem;font-weight:600;padding:7px 12px;border:1px solid rgba(255,255,255,.45);border-radius:8px;cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent}
+ .navbtn i,.navbtn i:before,.navbtn i:after{display:block;width:16px;height:2px;background:#fff;border-radius:1px;position:relative;transition:transform .15s}.navbtn i:before,.navbtn i:after{content:"";position:absolute;left:0}.navbtn i:before{top:-5px}.navbtn i:after{top:5px}
+ .navt:checked + .navbtn i{background:transparent}.navt:checked + .navbtn i:before{transform:translateY(5px) rotate(45deg)}.navt:checked + .navbtn i:after{transform:translateY(-5px) rotate(-45deg)}
+ .navt:focus-visible + .navbtn{outline:2px solid #9dc8f7;outline-offset:2px}
+ nav{display:none;position:absolute;left:0;right:0;top:60px;background:var(--navy);flex-direction:column;align-items:stretch;gap:2px;padding:8px 16px 16px;box-shadow:0 10px 24px rgba(0,0,0,.25);overflow:visible}
+ .navt:checked ~ nav{display:flex}nav a{font-size:1rem;padding:12px 12px}nav a.navcta{margin:6px 0 0;text-align:center}}
+@media (max-width:600px){.wrap{padding:0 16px}.hero{padding:28px 0 80px}.hero h1{font-size:1.65rem}.hero p{font-size:1rem}.panel{padding:20px 16px;border-radius:8px}h1{font-size:1.5rem}h2{font-size:1.18rem}
+ .lead,.lede,.summary{font-size:1.02rem}
+ dl.facts{grid-template-columns:1fr;gap:0}dl.facts dt{margin-top:10px;font-size:.85rem}dl.facts dd{overflow-wrap:anywhere}
+ .rlist li{grid-template-columns:22px minmax(0,1fr);gap:4px 12px;align-items:start}.rlist .num{grid-column:2;text-align:left;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.rlist .num b,.rlist .num span{display:inline}
+ form.filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;padding:14px}form.filters label.q,form.filters button{grid-column:span 2}form.filters select,form.filters input{font-size:16px;padding:10px}form.filters button{padding:12px 16px}
+ .tiles{grid-template-columns:minmax(0,1fr)}.tile{padding:16px 18px}.tile .lbl{min-height:0}.tile .big{font-size:1.9rem}
+ .facts-side .v{font-size:1.35rem}
+ th,td{padding:8px 8px}table{font-size:.88rem}.tw td:first-child{white-space:nowrap}
+ .panel>ul.feed:first-child{margin-top:0}.panel>ul.feed:first-child li:first-child{padding-top:0}
+ form.contact input,form.contact select,form.contact textarea{font-size:16px}
+ .cards,.grid,.stats{grid-template-columns:minmax(0,1fr)}
+ ul.feed a.h{overflow-wrap:anywhere}.badge{white-space:normal}
+ footer{padding:28px 0 36px}}
+@media (max-width:380px){.brand{font-size:.98rem}.navbtn{padding:9px 10px}.navbtn b{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
 `;
 
 const LOGO = `<svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="6" fill="#257de0"/><path d="M4 15c2.5-3 5-3 7.5 0s5 3 7.5 0 3-2 3-2" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M4 9.5c2.5-3 5-3 7.5 0s5 3 7.5 0" stroke="#9dc8f7" stroke-width="2" fill="none" stroke-linecap="round"/></svg>`;
@@ -120,6 +142,8 @@ const NAV: [string, string][] = [["/", "Overview"], ["/dow-hahnville-1-4-dioxane
 
 const SITE_LD = [{ "@context": "https://schema.org", "@type": "WebSite", name: SITE, url: BASE + "/", description: "Public government records on chemical releases, spills and enforcement along the lower Mississippi River in Louisiana.", inLanguage: "en-US" },
   { "@context": "https://schema.org", "@type": "Organization", name: SITE, url: BASE + "/", email: "contact@louisianariverwatch.com", contactPoint: { "@type": "ContactPoint", contactType: "corrections", email: "contact@louisianariverwatch.com", url: BASE + "/contact" } }];
+// Tables scroll sideways inside their own box on narrow screens instead of widening the page.
+const wrapTables = (h: string) => h.replace(/<table\b/g, `<div class="tw"><table`).replace(/<\/table>/g, "</table></div>");
 export function page(o: { title: string; description?: string; path: string; body: string; jsonld?: object | object[]; fullTitle?: boolean; hero?: string }) {
   const robots = indexable(o.path) ? "index,follow,max-snippet:-1" : "noindex,nofollow";
   const on = (h: string) => (h === "/" ? o.path === "/" : o.path === h || o.path.startsWith(h + "/"));
@@ -132,9 +156,10 @@ export function page(o: { title: string; description?: string; path: string; bod
 ${[...(o.path === "/" ? [SITE_LD] : []), ...(Array.isArray(o.jsonld) ? o.jsonld : o.jsonld ? [o.jsonld] : [])].map(j => `<script type="application/ld+json">${JSON.stringify(j).replace(/</g, "\\u003c")}</script>`).join("")}
 <style>${CSS}${CHART_CSS}${CONTACT_CSS}</style></head><body>
 <header class="top"><div class="wrap"><a class="brand" href="/">${LOGO}<span>${SITE}</span></a>
+<input type="checkbox" id="navt" class="navt" aria-label="Show menu"><label for="navt" class="navbtn" aria-hidden="true"><i></i><b>Menu</b></label>
 <nav aria-label="Main">${NAV.map(([h, l]) => `<a href="${h}" class="${h === "/contact" ? "navcta" : ""}${on(h) ? " on" : ""}"${on(h) ? ' aria-current="page"' : ""}>${l}</a>`).join("")}</nav></div></header>
 ${o.hero ? `<section class="hero"><div class="wrap">${o.hero}</div></section>` : ""}
-<main><div class="wrap">${/class="(panel|grid|tiles)/.test(o.body) ? o.body : `<article class="panel">${o.body}</article>`}${o.path === "/contact" ? "" : `<p class="report">See an error or have a question about this page? <a href="/contact?page=${encodeURIComponent(o.path)}">Contact us</a>, or email <a href="mailto:contact@louisianariverwatch.com">contact@louisianariverwatch.com</a>.</p>`}</div></main>
+<main><div class="wrap">${wrapTables(/class="(panel|grid|tiles)/.test(o.body) ? o.body : `<article class="panel">${o.body}</article>`)}${o.path === "/contact" ? "" : `<p class="report">See an error or have a question about this page? <a href="/contact?page=${encodeURIComponent(o.path)}">Contact us</a>, or email <a href="mailto:contact@louisianariverwatch.com">contact@louisianariverwatch.com</a>.</p>`}</div></main>
 <footer><div class="wrap cols"><div><b>${SITE}</b>Public government records on chemical releases, spills and enforcement along the Mississippi River from Baton Rouge to the Gulf, shown as the sources list them. Every record links to its source. TRI figures are estimates reported by the facilities; NRC reports are initial caller reports and are not verified; an ECHO listing is an agency action, not a court finding. Information is provided as is and may contain errors; check the linked source before relying on it. Appearing on this site does not mean any company or person did anything wrong.</div>
 <div><b>Sources</b>EPA Toxics Release Inventory · EPA ECHO · National Response Center<br><a href="/about">How this site works</a><br><a href="/contact">Report an error</a></div></div></footer>${CHART_JS}
 </body></html>`;

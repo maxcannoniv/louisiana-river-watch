@@ -71,7 +71,8 @@ export const TOPIC_CSS = `.chart{margin:14px 0 8px}.chart svg{width:100%;height:
 .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}.lede{font-size:1.1rem}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:16px 0}
 .stat{border:1px solid #d9dee2;border-radius:6px;padding:10px 12px}.stat b{display:block;font-size:1.5rem;line-height:1.2}.stat span{font-size:.85rem;color:#5b6670}
 ol.tl{list-style:none;padding:0;border-left:2px solid #d9dee2;margin-left:6px}ol.tl li{padding:0 0 14px 16px;position:relative}ol.tl li:before{content:"";position:absolute;left:-7px;top:6px;width:12px;height:12px;border-radius:50%;background:#fff;border:2px solid #5b6670}
-ol.tl time{font-weight:600;display:block}details{border-bottom:1px solid #d9dee2;padding:8px 0}summary{cursor:pointer;font-weight:600}`;
+ol.tl time{font-weight:600;display:block}details{border-bottom:1px solid #d9dee2;padding:8px 0}summary{cursor:pointer;font-weight:600}
+@media (max-width:860px){.chart .ax{font-size:18px}.chart .dl{font-size:17px}.chart .na{font-size:16px}.legend{flex-wrap:wrap;gap:6px 16px}}`;
 
 // ---------- Dow / Union Carbide page ----------
 export function dowPage(actions: any[]): string {
