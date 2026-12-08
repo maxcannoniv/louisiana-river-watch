@@ -265,11 +265,27 @@ async function collectNrc() {
   return `${ti} NRC LA reports, ${tm} material rows for ${ys.join(",")}`;
 }
 
+// ---------- report (prints summaries to the log) ----------
+async function report() {
+  const show = (title: string, rows: any[]) => { console.log(`\n== ${title} ==`); for (const r of rows) console.log(Object.values(r).map(v => v instanceof Date ? v.toISOString().slice(0, 10) : v).join(" | ")); };
+  show("row counts", await sql`SELECT 'tri' t, count(*) FROM tri_releases UNION ALL SELECT 'echo_fac', count(*) FROM echo_facilities UNION ALL SELECT 'echo_actions', count(*) FROM echo_actions UNION ALL SELECT 'nrc', count(*) FROM nrc_incidents UNION ALL SELECT 'nrc_mat', count(*) FROM nrc_materials`);
+  show("NRC unmatched county values (top 40)", await sql`SELECT raw, n FROM parish_unmatched WHERE source='nrc' ORDER BY n DESC LIMIT 40`);
+  show("NRC reports by river parish and year", await sql`SELECT parish, extract(year from incident_at)::int y, count(*) FROM nrc_incidents WHERE parish IN (SELECT parish FROM scope_parishes) GROUP BY 1,2 ORDER BY 1,2`);
+  show("NRC top materials in river parishes (reports)", await sql`SELECT m.material, count(*) FROM nrc_materials m JOIN nrc_incidents i USING (seqnos) WHERE i.parish IN (SELECT parish FROM scope_parishes) GROUP BY 1 ORDER BY 2 DESC LIMIT 15`);
+  show("NRC detail columns seen", await sql`SELECT k, count(*) FROM nrc_incidents, jsonb_object_keys(details) k GROUP BY 1 ORDER BY 1`);
+  show("TRI flags (latest year)", await sql`SELECT facility_name, parish, chemical, year, round(prev_air) pa, round(air) a, round(prev_water) pw, round(water) w FROM flags_tri_yoy WHERE year = (SELECT max(year) FROM tri_releases) ORDER BY greatest(water_change, air_change/10) DESC LIMIT 25`);
+  show("TRI area totals by year (river parishes)", await sql`SELECT year, round(sum(air)) air, round(sum(water)) water, round(sum(onsite_total)) onsite FROM ts_tri_area_chem_year GROUP BY 1 ORDER BY 1`);
+  show("TRI top water chemicals, area, latest year", await sql`SELECT chemical, round(water) w, facilities FROM ts_tri_area_chem_year WHERE year=(SELECT max(year) FROM tri_releases) ORDER BY water DESC NULLS LAST LIMIT 12`);
+  show("ECHO actions by year and kind", await sql`SELECT year, kind, sum(actions) n, round(sum(penalties)) pen FROM ts_echo_parish_year GROUP BY 1,2 ORDER BY 1,2`);
+  show("ECHO action types (top 20)", await sql`SELECT kind, action_type, count(*) FROM echo_actions GROUP BY 1,2 ORDER BY 3 DESC LIMIT 20`);
+  return "report printed";
+}
+
 // ---------- main ----------
 if (import.meta.main) {
   await ensureSchema();
   const sources = (env.SOURCES || "tri,echo,nrc").split(",").map(s => s.trim());
-  const fns: Record<string, () => Promise<string>> = { tri: collectTri, echo: collectEcho, nrc: collectNrc };
+  const fns: Record<string, () => Promise<string>> = { tri: collectTri, echo: collectEcho, nrc: collectNrc, report };
   let failures = 0;
   for (const s of sources) {
     const [{ id }] = await sql`INSERT INTO collector_runs(source, status) VALUES (${s}, 'running') RETURNING id`;
