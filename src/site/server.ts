@@ -61,7 +61,7 @@ async function route(req: Request): Promise<Response> {
   if (path === "/sitemap.xml") {
     if (!INDEXING) return new Response("", { status: 404 });
     const ids = await db.sitemapIds();
-    const urls = ["/", ...TOPIC_PATHS, "/records", "/facilities", "/parishes", "/about", ...(await db.facilityIdsForSitemap()).map((r: any) => bp.facilityPath(r.trifd, r.n)), ...(await db.scopeParishes()).map(p => `/parishes/${parishSlug(p)}`),
+    const urls = ["/", ...TOPIC_PATHS, "/records", "/facilities", "/parishes", "/about", "/contact", ...(await db.facilityIdsForSitemap()).map((r: any) => bp.facilityPath(r.trifd, r.n)), ...(await db.scopeParishes()).map(p => `/parishes/${parishSlug(p)}`),
       ...ids.map((r: any) => r.kind === "tri" ? recordPath("tri", r.rid, [softCase(r.s), r.a, r.e]) : r.kind === "echo" ? recordPath("echo", r.rid, [softCase(r.s), r.a, r.e]) : recordPath("nrc", r.rid, [r.a, r.s]))];
     return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.slice(0, 50000).map(x => `<url><loc>${esc(BASE + x)}</loc></url>`).join("")}</urlset>`, { headers: headers("application/xml") });
   }
@@ -137,7 +137,11 @@ ${fresh ? `<ul>${fresh}</ul>` : ""}
 <li>NRC reports are unverified initial reports.</li>
 <li>ECHO listings are agency actions as recorded in ECHO, not court findings.</li>
 <li>Appearing on this site, in a ranking or above a size threshold does not mean that any company or person did anything wrong or caused harm.</li>
-<li>Nothing on this site is legal, medical or health advice.</li></ul>` }));
+<li>Nothing on this site is legal, medical or health advice.</li></ul>
+<h2 id="privacy">Privacy</h2><ul>
+<li>This site uses no advertising, no analytics trackers and no cookies.</li>
+<li>If you use the <a href="/contact">contact form</a> or email us, we keep what you send, plus the connection address and browser type for spam control, only to review and answer your message. It is not published or shared, except where the law requires.</li>
+<li>The hosting provider keeps standard server logs.</li></ul>` }));
   }
   return notFound();
 }
