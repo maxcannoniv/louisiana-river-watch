@@ -116,3 +116,20 @@ export async function sitemapIds() {
     UNION ALL SELECT 'echo', a.id, f.name, a.action_type, a.action_date::text FROM echo_actions a JOIN echo_facilities f USING (registry_id) WHERE f.parish IN (SELECT parish FROM scope_parishes)
     UNION ALL SELECT 'nrc', seqnos, nearest_city, incident_type, report_year::text FROM nrc_incidents WHERE parish IN (SELECT parish FROM scope_parishes)`;
 }
+
+// 1,4-dioxane TRI forms in the river parishes, one row per facility and year (for the topic pages).
+export async function dioxaneByFacilityYear() {
+  return await sql`SELECT trifd, max(facility_name) facility_name, max(parish) parish, max(parent_co) parent_co, year,
+      sum(coalesce(fugitive_air,0)+coalesce(stack_air,0)) air, sum(coalesce(water,0)) water, sum(coalesce(onsite_total,0)) onsite_total,
+      min(doc_ctrl_num) doc_ctrl_num, max(unit) unit
+    FROM tri_releases WHERE chemical ILIKE '1,4-dioxane' AND parish IN (SELECT parish FROM scope_parishes) AND coalesce(unit,'Pounds') ILIKE 'pound%'
+    GROUP BY trifd, year ORDER BY year, trifd`;
+}
+export async function triYears() {
+  const [r] = await sql`SELECT min(year) lo, max(year) hi FROM tri_releases`;
+  return r as { lo: number | null; hi: number | null };
+}
+export async function facilityActions(registryId: string) {
+  return await sql`SELECT a.id, a.kind, a.statute, a.lead_agency, a.action_type, a.action_date, a.penalty, a.enf_identifier, f.name
+    FROM echo_actions a JOIN echo_facilities f USING (registry_id) WHERE a.registry_id=${registryId} ORDER BY a.action_date DESC NULLS LAST`;
+}

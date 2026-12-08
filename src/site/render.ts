@@ -6,7 +6,13 @@ import { PAGE_SIZE } from "./db.ts";
 
 export const SITE = "Louisiana River Watch";
 const BASE = (Bun.env.SITE_URL || "https://louisianariverwatch.org").replace(/\/$/, "");
+// INDEXING=on: whole site indexable. INDEXING=topics: only the topic pages (TOPIC_PATHS) and the record pages they feature.
+// Anything else (default): noindex everywhere. Turn on only with Max's approval.
 export const INDEXING = Bun.env.INDEXING === "on";
+export const INDEX_TOPICS = INDEXING || Bun.env.INDEXING === "topics";
+export const TOPIC_PATHS = ["/dow-hahnville-1-4-dioxane", "/1-4-dioxane-louisiana-river-parishes"];
+export const TOPIC_RECORD_PREFIXES = ["/records/tri/1324222834780"]; // Union Carbide St. Charles, 1,4-dioxane, TRI 2024
+export const indexable = (path: string) => INDEXING || (INDEX_TOPICS && (TOPIC_PATHS.includes(path) || TOPIC_RECORD_PREFIXES.some(x => path.startsWith(x))));
 
 export const SOURCE_LABEL: Record<string, string> = { tri: "EPA TRI", echo: "EPA ECHO", nrc: "NRC" };
 const RECORD_TYPE: Record<string, string> = {
@@ -66,17 +72,17 @@ table{border-collapse:collapse;width:100%;font-size:.92rem;margin:.4em 0}th,td{t
 @media (max-width:600px){dl.facts{grid-template-columns:1fr}dl.facts dt{margin-top:6px}}
 `;
 
-export function page(o: { title: string; description?: string; path: string; body: string; jsonld?: object }) {
-  const robots = INDEXING ? "index,follow" : "noindex,nofollow";
+export function page(o: { title: string; description?: string; path: string; body: string; jsonld?: object | object[]; fullTitle?: boolean }) {
+  const robots = indexable(o.path) ? "index,follow,max-snippet:-1" : "noindex,nofollow";
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(o.title)}${o.path === "/" ? "" : " | " + SITE}</title>
+<title>${esc(o.title)}${o.path === "/" || o.fullTitle ? "" : " | " + SITE}</title>
 <meta name="robots" content="${robots}">${o.description ? `<meta name="description" content="${esc(o.description)}">` : ""}
 <link rel="canonical" href="${esc(BASE + o.path)}">
 <meta property="og:title" content="${esc(o.title)}"><meta property="og:site_name" content="${SITE}">${o.description ? `<meta property="og:description" content="${esc(o.description)}">` : ""}
-${o.jsonld ? `<script type="application/ld+json">${JSON.stringify(o.jsonld).replace(/</g, "\\u003c")}</script>` : ""}
+${(Array.isArray(o.jsonld) ? o.jsonld : o.jsonld ? [o.jsonld] : []).map(j => `<script type="application/ld+json">${JSON.stringify(j).replace(/</g, "\\u003c")}</script>`).join("")}
 <style>${CSS}</style></head><body>
 <header class="top"><div class="wrap"><a class="brand" href="/">${SITE}</a><span class="tag">Government records on the lower Mississippi, Baton Rouge to the Gulf</span>
-<nav><a href="/">Records</a><a href="/parishes">Parishes</a><a href="/about">About the data</a></nav></div></header>
+<nav><a href="/dow-hahnville-1-4-dioxane">Dow 1,4-dioxane records</a><a href="/">Records</a><a href="/parishes">Parishes</a><a href="/about">About the data</a></nav></div></header>
 <main><div class="wrap">${o.body}</div></main>
 <footer><div class="wrap">Every record on this site comes from a government database and links to it. Figures are shown as the source lists them.
 TRI figures are reported by the companies. NRC reports are initial caller reports and are not verified. <a href="/about">How this site works</a>.</div></footer>

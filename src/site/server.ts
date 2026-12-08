@@ -1,8 +1,9 @@
 // Louisiana River Watch website. Bun HTTP server; reads the collector's Postgres (DATABASE_URL), read-only.
-// Env: PORT, DATABASE_URL, SITE_URL, INDEXING=on (only after Max approves public indexing; default noindex).
+// Env: PORT, DATABASE_URL, SITE_URL, INDEXING=on|topics (only after Max approves public indexing; default noindex), INDEXNOW_KEY.
 import { sql } from "bun";
 import * as db from "./db.ts";
-import { page, feedList, filtersForm, pager, triPage, echoPage, nrcPage, recordPath, INDEXING, SITE, SOURCE_LABEL } from "./render.ts";
+import { page, feedList, filtersForm, pager, triPage, echoPage, nrcPage, recordPath, INDEXING, INDEX_TOPICS, TOPIC_PATHS, indexable, SITE, SOURCE_LABEL } from "./render.ts";
+import { dowPage, regionPage, DOW_PATH, REGION_PATH } from "./topics.ts";
 import { esc, PARISH_LABEL, parishSlug, slugParish, fmtNum, fmtMoney, fmtDate, softCase, isoDate } from "./format.ts";
 
 const BASE = (Bun.env.SITE_URL || "https://louisianariverwatch.org").replace(/\/$/, "");
@@ -21,11 +22,12 @@ function readFilters(u: URL, parishes: string[]): db.Filters {
   return { source, parish: parishes.includes(ps) ? ps : undefined, year, q: g("q").slice(0, 80) || undefined, water: g("water").slice(0, 120) || undefined, page };
 }
 
+// x-robots-tag is added per response in fetch() below, from the request path.
 const headers = (type = "text/html; charset=utf-8", extra: Record<string, string> = {}) => ({
-  "content-type": type, "cache-control": "public, max-age=300", "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin",
-  ...(INDEXING ? {} : { "x-robots-tag": "noindex, nofollow" }), ...extra,
+  "content-type": type, "cache-control": "public, max-age=300", "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin", ...extra,
 });
 const html = (s: string, status = 200) => new Response(s, { status, headers: headers() });
+const INDEXNOW_KEY = (Bun.env.INDEXNOW_KEY || "").replace(/[^A-Za-z0-9-]/g, "");
 const notFound = () => html(page({ title: "Not found", path: "/404", body: `<h1>Record not found</h1><p>This record is not in the database. <a href="/">Back to all records</a>.</p>` }), 404);
 
 async function home(u: URL, basePath = "/", fixedParish?: string) {
@@ -38,11 +40,24 @@ async function home(u: URL, basePath = "/", fixedParish?: string) {
 async function route(req: Request): Promise<Response> {
   const u = new URL(req.url); const path = decodeURIComponent(u.pathname);
   if (path === "/healthz") { await sql`SELECT 1`; return new Response("ok"); }
-  if (path === "/robots.txt") return new Response(INDEXING ? `User-agent: *\nAllow: /\nSitemap: ${BASE}/sitemap.xml\n` : "User-agent: *\nDisallow: /\n", { headers: headers("text/plain") });
+  if (INDEXNOW_KEY && path === `/${INDEXNOW_KEY}.txt`) return new Response(INDEXNOW_KEY, { headers: headers("text/plain") });
+  if (path === "/robots.txt") {
+    const body = INDEXING ? `User-agent: *\nAllow: /\nSitemap: ${BASE}/sitemap.xml\n`
+      : INDEX_TOPICS ? `User-agent: *\n${TOPIC_PATHS.map(p => `Allow: ${p}$`).join("\n")}\nAllow: /records/tri/1324222834780\nAllow: /sitemap.xml$\nDisallow: /\nSitemap: ${BASE}/sitemap.xml\n`
+      : "User-agent: *\nDisallow: /\n";
+    return new Response(body, { headers: headers("text/plain") });
+  }
+  if (path === "/sitemap.xml" && INDEX_TOPICS && !INDEXING) {
+    const [r] = await sql`SELECT doc_ctrl_num, facility_name FROM tri_releases WHERE doc_ctrl_num='1324222834780'`;
+    const urls = [...TOPIC_PATHS, ...(r ? [recordPath("tri", r.doc_ctrl_num, [softCase(r.facility_name), "1,4-Dioxane", "2024"])] : [])];
+    return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map(x => `<url><loc>${esc(BASE + x)}</loc><lastmod>2026-12-08</lastmod></url>`).join("")}</urlset>`, { headers: headers("application/xml") });
+  }
+  if (path === DOW_PATH) return html(dowPage(await db.facilityActions("110018861793")));
+  if (path === REGION_PATH) { const [rows, years] = await Promise.all([db.dioxaneByFacilityYear(), db.triYears()]); return html(regionPage(rows, years)); }
   if (path === "/sitemap.xml") {
     if (!INDEXING) return new Response("", { status: 404 });
     const ids = await db.sitemapIds();
-    const urls = ["/", "/parishes", "/about", ...(await db.scopeParishes()).map(p => `/parishes/${parishSlug(p)}`),
+    const urls = ["/", ...TOPIC_PATHS, "/parishes", "/about", ...(await db.scopeParishes()).map(p => `/parishes/${parishSlug(p)}`),
       ...ids.map((r: any) => r.kind === "tri" ? recordPath("tri", r.rid, [softCase(r.s), r.a, r.e]) : r.kind === "echo" ? recordPath("echo", r.rid, [softCase(r.s), r.a, r.e]) : recordPath("nrc", r.rid, [r.a, r.s]))];
     return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.slice(0, 50000).map(x => `<url><loc>${esc(BASE + x)}</loc></url>`).join("")}</urlset>`, { headers: headers("application/xml") });
   }
@@ -113,8 +128,14 @@ const server = Bun.serve({
   port: Number(Bun.env.PORT) || 3000,
   async fetch(req) {
     if (req.method !== "GET" && req.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
-    try { return await route(req); }
+    try {
+      const res = await route(req);
+      const p = decodeURIComponent(new URL(req.url).pathname);
+      const ok = res.status === 200 && (indexable(p) || p === "/robots.txt" || p === "/sitemap.xml" || (INDEXNOW_KEY && p === `/${INDEXNOW_KEY}.txt`));
+      if (!ok) res.headers.set("x-robots-tag", "noindex, nofollow");
+      return res;
+    }
     catch (e) { console.error(new Date().toISOString(), req.url, e); return new Response("Something went wrong loading this page.", { status: 500, headers: { "content-type": "text/plain" } }); }
   },
 });
-console.log(`River Watch site on :${server.port} (indexing ${INDEXING ? "on" : "off"})`);
+console.log(`River Watch site on :${server.port} (indexing ${INDEXING ? "on" : INDEX_TOPICS ? "topic pages only" : "off"})`);
