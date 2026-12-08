@@ -199,3 +199,9 @@ export async function facility(trifd: string) {
 export async function facilityIdsForSitemap() {
   return await sql`SELECT trifd, max(facility_name) n FROM tri_releases WHERE parish IN (SELECT parish FROM scope_parishes) GROUP BY trifd`;
 }
+// Facility directory: every TRI facility in scope, alphabetical. No quantities, so the list is not a ranking.
+export async function facilityDirectory(parish?: string) {
+  return await sql.unsafe(`SELECT trifd, max(facility_name) facility_name, max(parish) parish, max(city) city, max(parent_co) parent_co,
+      min(year) first_year, max(year) last_year, count(*)::int forms, count(DISTINCT chemical)::int chems
+    FROM tri_releases WHERE ${parish ? "parish = $1" : `parish IN ${SCOPE}`} GROUP BY trifd ORDER BY lower(max(facility_name))`, parish ? [parish] : []);
+}
