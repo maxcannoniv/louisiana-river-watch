@@ -132,7 +132,7 @@ footer{background:var(--navy);color:rgba(255,255,255,.72);font-size:.88rem;paddi
  .panel>ul.feed:first-child{margin-top:0}.panel>ul.feed:first-child li:first-child{padding-top:0}
  form.contact input,form.contact select,form.contact textarea{font-size:16px}
  .cards,.grid,.stats{grid-template-columns:minmax(0,1fr)}
- ul.feed a.h{overflow-wrap:anywhere}.badge{white-space:normal}
+ main,footer{overflow-wrap:break-word}ul.feed a.h{overflow-wrap:anywhere}.badge{white-space:normal}
  footer{padding:28px 0 36px}}
 @media (max-width:380px){.brand{font-size:.98rem}.navbtn{padding:9px 10px}.navbtn b{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
 `;
