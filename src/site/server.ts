@@ -139,9 +139,11 @@ ${fresh ? `<ul>${fresh}</ul>` : ""}
 <li>Appearing on this site, in a ranking or above a size threshold does not mean that any company or person did anything wrong or caused harm.</li>
 <li>Nothing on this site is legal, medical or health advice.</li></ul>
 <h2 id="privacy">Privacy</h2><ul>
-<li>This site uses no advertising, no analytics trackers and no cookies.</li>
-<li>If you use the <a href="/contact">contact form</a> or email us, we keep what you send, plus the connection address and browser type for spam control, only to review and answer your message. It is not published or shared, except where the law requires.</li>
-<li>The hosting provider keeps standard server logs.</li></ul>` }));
+<li>This site uses no advertising and no analytics trackers, and sets no cookies of its own.</li>
+<li>If you use the <a href="/contact">contact form</a> or email us, we keep what you send, plus the connection address and browser type for spam control, only to review and answer your message. It is not published or sold. It passes through the service providers that run this site (web hosting, email delivery and the domain's network service) only so the message can reach us.</li>
+<li>To ask that we delete a message you sent, use the <a href="/contact">contact form</a> or email <a href="mailto:contact@louisianariverwatch.com">contact@louisianariverwatch.com</a>.</li>
+<li>The hosting provider keeps standard server logs.</li>
+<li>This site is not directed to children under 13.</li></ul>` }));
   }
   return notFound();
 }

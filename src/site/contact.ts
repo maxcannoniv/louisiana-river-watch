@@ -32,7 +32,7 @@ ${state === "error" ? `<p class="err" role="alert"><strong>Not sent.</strong> ${
 <label>Your email, if you want a reply (optional)<input name="email" type="email" maxlength="200" value="${v("email")}"></label>
 <label class="hp" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label>
 <button type="submit">Send message</button>
-<p class="note">What you send is stored privately and used only to review and answer your message. It is not published.</p>
+<p class="note">What you send is stored privately and used only to review and answer your message. It is not published. See <a href="/about#privacy">Privacy</a>.</p>
 </form>
 <script>document.querySelector("form.contact").addEventListener("submit",function(){var b=this.querySelector("button");b.disabled=true;b.textContent="Sending…"});</script>`;
 }
