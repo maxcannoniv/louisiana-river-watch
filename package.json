@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "collect": "bun src/collector.ts",
-    "smoke": "bun test/smoke.ts"
+    "smoke": "bun test/smoke.ts",
+    "site": "bun src/site/server.ts"
   }
 }
