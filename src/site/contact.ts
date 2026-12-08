@@ -1,0 +1,58 @@
+// Corrections / contact form. Submissions are stored privately in Postgres (table contact_messages)
+// and never shown on the site. No email address is published.
+import { sql } from "bun";
+import { esc } from "./format.ts";
+
+let ready: Promise<unknown> | null = null;
+const ensure = () => (ready ??= sql`CREATE TABLE IF NOT EXISTS contact_messages (
+  id bigserial PRIMARY KEY, received_at timestamptz NOT NULL DEFAULT now(), topic text, name text, email text,
+  page_url text, message text NOT NULL, ip text, user_agent text, handled boolean NOT NULL DEFAULT false)`.catch(e => { ready = null; throw e; }));
+
+const hits = new Map<string, number[]>();
+function limited(ip: string) {
+  const now = Date.now(), recent = (hits.get(ip) || []).filter(t => now - t < 3600_000);
+  recent.push(now); hits.set(ip, recent);
+  if (hits.size > 5000) hits.clear();
+  return recent.length > 5;
+}
+
+const TOPICS: [string, string][] = [["correction", "Report an error or correction"], ["question", "Question about the data"], ["other", "Other"]];
+
+export function contactBody(state: "form" | "sent" | "error" = "form", msg = "", prefill: Record<string, string> = {}) {
+  if (state === "sent") return `<h1>Thank you</h1><p class="lead">Your message was received. Corrections are checked against the source records, and any change is noted on the page with the date.</p><p><a href="/">Back to the overview</a></p>`;
+  const v = (k: string) => esc(prefill[k] || "");
+  return `<h1>Contact and corrections</h1>
+<p class="lead">If a record or figure on this site looks wrong, tell us which page and what the source shows. Corrections are checked against the source record and noted on the page with the date.</p>
+${state === "error" ? `<p class="box"><strong>${esc(msg)}</strong></p>` : ""}
+<form method="post" action="/contact" class="contact">
+<label>Topic<select name="topic">${TOPICS.map(([k, l]) => `<option value="${k}"${prefill.topic === k ? " selected" : ""}>${l}</option>`).join("")}</select></label>
+<label>Page on this site (optional)<input name="page_url" maxlength="300" value="${v("page_url")}" placeholder="https://louisianariverwatch.com/records/..."></label>
+<label>Message<textarea name="message" rows="8" maxlength="5000" required>${v("message")}</textarea></label>
+<label>Your name (optional)<input name="name" maxlength="120" value="${v("name")}"></label>
+<label>Your email, if you want a reply (optional)<input name="email" type="email" maxlength="200" value="${v("email")}"></label>
+<label class="hp" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label>
+<button type="submit">Send</button>
+<p class="note">What you send is stored privately and used only to review and answer your message. It is not published.</p>
+</form>`;
+}
+
+export const CONTACT_CSS = `form.contact{display:grid;gap:14px;max-width:640px}form.contact label{display:grid;gap:4px;font-weight:600;font-size:.92rem}form.contact input,form.contact select,form.contact textarea{font:inherit;font-weight:400;padding:9px 10px;border:1px solid #c9d2de;border-radius:6px}form.contact button{justify-self:start;padding:10px 22px;background:#0f2a4a;color:#fff;border:0;border-radius:6px;font:inherit;font-weight:600;cursor:pointer}form.contact .hp{position:absolute;left:-9999px}`;
+
+export async function handleContact(req: Request): Promise<{ state: "sent" | "error"; msg?: string; prefill?: Record<string, string> }> {
+  const len = Number(req.headers.get("content-length") || 0);
+  if (len > 20000) return { state: "error", msg: "That message is too long." };
+  const f = await req.formData().catch(() => null);
+  if (!f) return { state: "error", msg: "The form could not be read. Please try again." };
+  const g = (k: string, max: number) => String(f.get(k) ?? "").trim().slice(0, max);
+  const d = { topic: g("topic", 20), name: g("name", 120), email: g("email", 200), page_url: g("page_url", 300), message: g("message", 5000) };
+  if (g("website", 200)) return { state: "sent" }; // honeypot: quietly drop bots
+  if (d.message.length < 5) return { state: "error", msg: "Please write a message.", prefill: d };
+  const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "unknown";
+  if (limited(ip)) return { state: "error", msg: "Too many messages from this connection. Please try again later.", prefill: d };
+  await ensure();
+  const topic = TOPICS.some(([k]) => k === d.topic) ? d.topic : "other";
+  await sql`INSERT INTO contact_messages (topic, name, email, page_url, message, ip, user_agent)
+    VALUES (${topic}, ${d.name || null}, ${d.email || null}, ${d.page_url || null}, ${d.message}, ${ip}, ${(req.headers.get("user-agent") || "").slice(0, 300)})`;
+  console.log(new Date().toISOString(), "contact message received", topic);
+  return { state: "sent" };
+}

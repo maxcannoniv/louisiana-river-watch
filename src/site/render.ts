@@ -3,6 +3,7 @@
 import { esc, softCase, PARISH_LABEL, parishSlug, slugify, fmtDate, isoDate, fmtNum, fmtMoney, unitWord, statuteName } from "./format.ts";
 import type { FeedRow, Filters } from "./db.ts";
 import { CHART_CSS, CHART_JS } from "./charts.ts";
+import { CONTACT_CSS } from "./contact.ts";
 import { PAGE_SIZE } from "./db.ts";
 
 export const SITE = "Louisiana River Watch";
@@ -127,13 +128,13 @@ export function page(o: { title: string; description?: string; path: string; bod
 <link rel="icon" href="data:image/svg+xml,${encodeURIComponent(LOGO.replace('aria-hidden="true"', 'xmlns="http://www.w3.org/2000/svg"'))}">
 <meta property="og:title" content="${esc(o.title)}"><meta property="og:site_name" content="${SITE}">${o.description ? `<meta property="og:description" content="${esc(o.description)}">` : ""}
 ${(Array.isArray(o.jsonld) ? o.jsonld : o.jsonld ? [o.jsonld] : []).map(j => `<script type="application/ld+json">${JSON.stringify(j).replace(/</g, "\\u003c")}</script>`).join("")}
-<style>${CSS}${CHART_CSS}</style></head><body>
+<style>${CSS}${CHART_CSS}${CONTACT_CSS}</style></head><body>
 <header class="top"><div class="wrap"><a class="brand" href="/">${LOGO}<span>${SITE}</span></a>
 <nav aria-label="Main">${NAV.map(([h, l]) => `<a href="${h}"${on(h) ? ' class="on" aria-current="page"' : ""}>${l}</a>`).join("")}</nav></div></header>
 ${o.hero ? `<section class="hero"><div class="wrap">${o.hero}</div></section>` : ""}
 <main><div class="wrap">${/class="(panel|grid|tiles)/.test(o.body) ? o.body : `<article class="panel">${o.body}</article>`}</div></main>
 <footer><div class="wrap cols"><div><b>${SITE}</b>Public government records on chemical releases, spills and enforcement along the Mississippi River from Baton Rouge to the Gulf, shown as the sources list them. Every record links to its source. TRI figures are estimates reported by the facilities; NRC reports are initial caller reports and are not verified; an ECHO listing is an agency action, not a court finding. Information is provided as is and may contain errors; check the linked source before relying on it. Appearing on this site does not mean any company or person did anything wrong.</div>
-<div><b>Sources</b>EPA Toxics Release Inventory · EPA ECHO · National Response Center<br><a href="/about">How this site works</a></div></div></footer>${CHART_JS}
+<div><b>Sources</b>EPA Toxics Release Inventory · EPA ECHO · National Response Center<br><a href="/about">How this site works</a><br><a href="/contact">Report an error</a></div></div></footer>${CHART_JS}
 </body></html>`;
 }
 

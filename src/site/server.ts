@@ -2,6 +2,7 @@
 // Env: PORT, DATABASE_URL, SITE_URL, INDEXING=on|topics (only after Max approves public indexing; default noindex), INDEXNOW_KEY.
 import { sql } from "bun";
 import * as db from "./db.ts";
+import { contactBody, handleContact } from "./contact.ts";
 import { page, feedList, filtersForm, notableToggle, pager, triPage, echoPage, nrcPage, recordPath, INDEXING, INDEX_TOPICS, TOPIC_PATHS, indexable, SITE, SOURCE_LABEL } from "./render.ts";
 import * as bp from "./bigpicture.ts";
 import { dowPage, regionPage, DOW_PATH, REGION_PATH } from "./topics.ts";
@@ -106,6 +107,7 @@ async function route(req: Request): Promise<Response> {
     return html(kind === "tri" ? triPage(d, canon) : kind === "echo" ? echoPage(d, canon) : nrcPage(d, canon));
   }
 
+  if (path === "/contact") return html(page({ title: "Contact and corrections", path, description: "Report an error or ask about the data on Louisiana River Watch.", body: contactBody() }));
   if (path === "/about") {
     const runs = await db.lastRuns();
     const fresh = runs.filter((r: any) => ["tri", "echo", "nrc"].includes(r.source)).map((r: any) => `<li>${esc(r.source.toUpperCase())}: last loaded ${esc(fmtDate(r.finished_at))}</li>`).join("");
@@ -121,7 +123,7 @@ async function route(req: Request): Promise<Response> {
 <li>Names are shown with capitalization softened for reading; spelling is as the record has it.</li>
 <li>Comparisons, such as a facility's reports across years, are computed from the records and shown with the method.</li>
 <li>A record appearing here is not a finding by this site.</li>
-<li>Corrections are noted on the page with the date.</li></ul>
+<li>Corrections are noted on the page with the date. To report an error, use the <a href="/contact">contact form</a>.</li></ul>
 <h2 id="size">Size thresholds</h2><span id="notable"></span><p>To separate large amounts from routine paperwork, the "Above size thresholds" view keeps records that meet one of these rules, computed from the record itself:</p><ul>
 <li><strong>TRI:</strong> a facility's reported releases of a chemical rose from the year before by at least 1,000 pounds to water or 10,000 pounds to air, and at least doubled (or there was no release reported the year before).</li>
 <li><strong>ECHO:</strong> a formal enforcement action with a listed penalty of $10,000 or more.</li>
@@ -143,6 +145,12 @@ ${fresh ? `<ul>${fresh}</ul>` : ""}
 const server = Bun.serve({
   port: Number(Bun.env.PORT) || 3000,
   async fetch(req) {
+    const pth = new URL(req.url).pathname;
+    if (req.method === "POST" && pth === "/contact") {
+      try { const r = await handleContact(req);
+        return new Response(page({ title: "Contact and corrections", path: "/contact", description: "Report an error on Louisiana River Watch.", body: contactBody(r.state, r.msg, r.prefill) }), { status: r.state === "sent" ? 200 : 400, headers: { "content-type": "text/html; charset=utf-8", "x-robots-tag": "noindex, nofollow" } }); }
+      catch (e) { console.error(new Date().toISOString(), "contact", e); return new Response("Your message could not be saved. Please try again later.", { status: 500, headers: { "content-type": "text/plain" } }); }
+    }
     if (req.method !== "GET" && req.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
     try {
       const res = await route(req);
