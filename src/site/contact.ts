@@ -22,7 +22,7 @@ export function contactBody(state: "form" | "sent" | "error" = "form", msg = "",
   if (state === "sent") return `<h1>Thank you</h1><p class="lead">Your message was received. Corrections are checked against the source records, and any change is noted on the page with the date.</p><p><a href="/">Back to the overview</a></p>`;
   const v = (k: string) => esc(prefill[k] || "");
   return `<h1>Contact and corrections</h1>
-<p class="lead">If a record or figure on this site looks wrong, tell us which page and what the source shows. Corrections are checked against the source record and noted on the page with the date.</p>
+<p class="lead">If a record or figure on this site looks wrong, tell us which page and what the source shows. Corrections are checked against the source record and noted on the page with the date. You can also email <a href="mailto:contact@louisianariverwatch.com">contact@louisianariverwatch.com</a>.</p>
 ${state === "error" ? `<p class="box"><strong>${esc(msg)}</strong></p>` : ""}
 <form method="post" action="/contact" class="contact">
 <label>Topic<select name="topic">${TOPICS.map(([k, l]) => `<option value="${k}"${prefill.topic === k ? " selected" : ""}>${l}</option>`).join("")}</select></label>
