@@ -128,7 +128,7 @@ footer{background:var(--navy);color:rgba(255,255,255,.72);font-size:.88rem;paddi
  form.filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;padding:14px}form.filters label.q,form.filters button{grid-column:span 2}form.filters select,form.filters input{font-size:16px;padding:10px}form.filters button{padding:12px 16px}
  .tiles{grid-template-columns:minmax(0,1fr)}.tile{padding:16px 18px}.tile .lbl{min-height:0}.tile .big{font-size:1.9rem}
  .facts-side .v{font-size:1.35rem}
- th,td{padding:8px 8px}table{font-size:.88rem}.tw th,.tw td:first-child{white-space:nowrap}
+ th,td{padding:8px 8px}table{font-size:.88rem}.tw td:first-child{white-space:nowrap}
  .panel>ul.feed:first-child{margin-top:0}.panel>ul.feed:first-child li:first-child{padding-top:0}
  form.contact input,form.contact select,form.contact textarea{font-size:16px}
  .cards,.grid,.stats{grid-template-columns:minmax(0,1fr)}
