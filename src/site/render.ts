@@ -10,6 +10,7 @@ const BASE = (Bun.env.SITE_URL || "https://louisianariverwatch.com").replace(/\/
 // INDEXING=on: whole site indexable. INDEXING=topics: only the topic pages (TOPIC_PATHS) and the record pages they feature.
 // Anything else (default): noindex everywhere. Turn on only with Max's approval.
 export const INDEXING = Bun.env.INDEXING === "on";
+const GSV = Bun.env.GOOGLE_SITE_VERIFICATION || ""; // Search Console HTML-tag verification token
 export const INDEX_TOPICS = INDEXING || Bun.env.INDEXING === "topics";
 export const TOPIC_PATHS = ["/dow-hahnville-1-4-dioxane", "/1-4-dioxane-louisiana-river-parishes"];
 export const TOPIC_RECORD_PREFIXES = ["/records/tri/1324222834780"]; // Union Carbide St. Charles, 1,4-dioxane, TRI 2024
@@ -84,7 +85,7 @@ export function page(o: { title: string; description?: string; path: string; bod
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(o.title)}${o.path === "/" || o.fullTitle ? "" : " | " + SITE}</title>
 <meta name="robots" content="${robots}">${o.description ? `<meta name="description" content="${esc(o.description)}">` : ""}
-<link rel="canonical" href="${esc(BASE + o.path)}">
+<link rel="canonical" href="${esc(BASE + o.path)}">${GSV ? `<meta name="google-site-verification" content="${esc(GSV)}">` : ""}
 <meta property="og:title" content="${esc(o.title)}"><meta property="og:site_name" content="${SITE}">${o.description ? `<meta property="og:description" content="${esc(o.description)}">` : ""}
 ${(Array.isArray(o.jsonld) ? o.jsonld : o.jsonld ? [o.jsonld] : []).map(j => `<script type="application/ld+json">${JSON.stringify(j).replace(/</g, "\\u003c")}</script>`).join("")}
 <style>${CSS}${CHART_CSS}nav a{white-space:nowrap}</style></head><body>
