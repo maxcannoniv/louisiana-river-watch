@@ -108,7 +108,7 @@ async function route(req: Request): Promise<Response> {
 
   if (path === "/about") {
     const runs = await db.lastRuns();
-    const fresh = runs.map((r: any) => `<li>${esc(r.source.toUpperCase())}: last loaded ${esc(fmtDate(r.finished_at))}</li>`).join("");
+    const fresh = runs.filter((r: any) => ["tri", "echo", "nrc"].includes(r.source)).map((r: any) => `<li>${esc(r.source.toUpperCase())}: last loaded ${esc(fmtDate(r.finished_at))}</li>`).join("");
     return html(page({ title: "About the data", path, description: "Where River Watch records come from and how they are shown.", body: `<h1>About the data</h1>
 <p>${SITE} publishes public government records about chemical releases, spills and enforcement along the Mississippi River in Louisiana, from East Baton Rouge Parish to Plaquemines Parish. The goal is to make these public records easy to find and read. The site reports what the records say and links to each one. It does not add opinion.</p>
 <h2>Sources</h2><ul>
