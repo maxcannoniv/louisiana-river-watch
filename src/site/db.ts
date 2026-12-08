@@ -98,7 +98,8 @@ export async function triRecord(id: string) {
   const sameYear = await sql`SELECT doc_ctrl_num, chemical, onsite_total, unit FROM tri_releases WHERE trifd=${r.trifd} AND year=${r.year} AND doc_ctrl_num<>${id} ORDER BY onsite_total DESC NULLS LAST LIMIT 60`;
   const echo = r.frs_id ? await sql`SELECT a.id, a.kind, a.statute, a.action_type, a.action_date, a.penalty, f.name FROM echo_actions a JOIN echo_facilities f USING (registry_id)
     WHERE a.registry_id=${r.frs_id} ORDER BY a.action_date DESC NULLS LAST LIMIT 40` : [];
-  return { r, history, range: years[0], sameYear, echo };
+  const fits = await triFits(r.chemical, r.year, r.parish);
+  return { r, history, range: years[0], sameYear, echo, fits };
 }
 
 export async function echoRecord(id: string) {
@@ -204,4 +205,59 @@ export async function facilityDirectory(parish?: string) {
   return await sql.unsafe(`SELECT trifd, max(facility_name) facility_name, max(parish) parish, max(city) city, max(parent_co) parent_co,
       min(year) first_year, max(year) last_year, count(*)::int forms, count(DISTINCT chemical)::int chems
     FROM tri_releases WHERE ${parish ? "parish = $1" : `parish IN ${SCOPE}`} GROUP BY trifd ORDER BY lower(max(facility_name))`, parish ? [parish] : []);
+}
+
+// ---------- context ----------
+// The same chemical and year at wider areas: the record's parish, the river parishes, and all of Louisiana (pounds only).
+export async function triFits(chemical: string, year: number, parish: string | null) {
+  const [r] = await sql`SELECT
+      count(DISTINCT trifd) FILTER (WHERE parish = ${parish})::int p_fac, sum(coalesce(fugitive_air,0)+coalesce(stack_air,0)) FILTER (WHERE parish = ${parish}) p_air,
+      sum(coalesce(water,0)) FILTER (WHERE parish = ${parish}) p_water, sum(coalesce(onsite_total,0)) FILTER (WHERE parish = ${parish}) p_tot,
+      count(DISTINCT trifd) FILTER (WHERE parish IN (SELECT parish FROM scope_parishes))::int r_fac, sum(coalesce(fugitive_air,0)+coalesce(stack_air,0)) FILTER (WHERE parish IN (SELECT parish FROM scope_parishes)) r_air,
+      sum(coalesce(water,0)) FILTER (WHERE parish IN (SELECT parish FROM scope_parishes)) r_water, sum(coalesce(onsite_total,0)) FILTER (WHERE parish IN (SELECT parish FROM scope_parishes)) r_tot,
+      count(DISTINCT trifd)::int s_fac, sum(coalesce(fugitive_air,0)+coalesce(stack_air,0)) s_air, sum(coalesce(water,0)) s_water, sum(coalesce(onsite_total,0)) s_tot
+    FROM tri_releases WHERE chemical = ${chemical} AND year = ${year} AND coalesce(unit,'Pounds') ILIKE 'pound%'`;
+  return r;
+}
+
+// The fixed set of measures, by year, for the river parishes or one parish (see the plan: same measures at every level).
+export async function measures(parish?: string) {
+  const where = parish ? "parish = $1" : `parish IN ${SCOPE}`, args = parish ? [parish] : [];
+  const tri = await sql.unsafe(`SELECT year, count(DISTINCT trifd)::int facilities, count(*)::int forms,
+      sum(coalesce(fugitive_air,0)+coalesce(stack_air,0)) FILTER (WHERE ${LB}) air, sum(coalesce(water,0)) FILTER (WHERE ${LB}) water,
+      sum(greatest(coalesce(onsite_total,0)-coalesce(fugitive_air,0)-coalesce(stack_air,0)-coalesce(water,0),0)) FILTER (WHERE ${LB}) land,
+      sum(coalesce(offsite_total,0)) FILTER (WHERE ${LB}) offsite, sum(coalesce(onsite_total,0)) FILTER (WHERE ${LB} AND carcinogen) carc
+    FROM tri_releases WHERE ${where} GROUP BY year ORDER BY year`, args);
+  const nrc = await sql.unsafe(`SELECT extract(year FROM incident_at)::int AS year, count(*)::int reports, max(incident_at) last,
+      count(*) FILTER (WHERE EXISTS (SELECT 1 FROM nrc_materials m WHERE m.seqnos=i.seqnos AND upper(m.reached_water) IN ('Y','YES','TRUE')))::int water
+    FROM nrc_incidents i WHERE incident_at IS NOT NULL AND ${where} GROUP BY 1 ORDER BY 1`, args);
+  const echo = await sql.unsafe(`SELECT extract(year FROM a.action_date)::int AS year, count(*) FILTER (WHERE a.kind='formal')::int formal,
+      count(*) FILTER (WHERE a.kind<>'formal')::int notices, sum(coalesce(a.penalty,0)) FILTER (WHERE a.kind='formal') penalties, max(a.action_date) last
+    FROM echo_actions a JOIN echo_facilities f USING (registry_id) WHERE a.action_date IS NOT NULL AND a.action_date >= date '2022-01-01' AND f.${where} GROUP BY 1 ORDER BY 1`, args);
+  return { tri, nrc, echo };
+}
+
+// ---------- chemicals ----------
+export async function chemicalIndex() {
+  return await sql.unsafe(`WITH y AS (SELECT max(year) y FROM tri_releases)
+    SELECT chemical, max(cas) cas, bool_or(carcinogen) carcinogen, bool_or(pbt) pbt, bool_or(pfas) pfas, count(DISTINCT trifd)::int facilities,
+      min(year) first_year, max(year) last_year,
+      sum(coalesce(fugitive_air,0)+coalesce(stack_air,0)+coalesce(water,0)) FILTER (WHERE year=(SELECT y FROM y) AND ${LB}) aw_latest
+    FROM tri_releases WHERE parish IN ${SCOPE} GROUP BY chemical ORDER BY lower(chemical)`);
+}
+export async function chemical(name: string) {
+  const years = await sql.unsafe(`SELECT year, count(DISTINCT trifd)::int facilities,
+      sum(coalesce(fugitive_air,0)+coalesce(stack_air,0)) FILTER (WHERE ${LB}) air, sum(coalesce(water,0)) FILTER (WHERE ${LB}) water,
+      sum(greatest(coalesce(onsite_total,0)-coalesce(fugitive_air,0)-coalesce(stack_air,0)-coalesce(water,0),0)) FILTER (WHERE ${LB}) land,
+      sum(coalesce(offsite_total,0)) FILTER (WHERE ${LB}) offsite, bool_and(${LB}) all_lb
+    FROM tri_releases WHERE chemical = $1 AND parish IN ${SCOPE} GROUP BY year ORDER BY year`, [name]);
+  const state = await sql.unsafe(`SELECT year, count(DISTINCT trifd)::int facilities, sum(coalesce(onsite_total,0)) FILTER (WHERE ${LB}) onsite,
+      sum(coalesce(onsite_total,0)) FILTER (WHERE ${LB} AND parish IN ${SCOPE}) scope_onsite
+    FROM tri_releases WHERE chemical = $1 GROUP BY year ORDER BY year`, [name]);
+  const facs = await sql.unsafe(`SELECT DISTINCT ON (trifd) trifd, facility_name, parish, year, doc_ctrl_num,
+      coalesce(fugitive_air,0)+coalesce(stack_air,0) air, coalesce(water,0) water, unit
+    FROM tri_releases WHERE chemical = $1 AND parish IN ${SCOPE} ORDER BY trifd, year DESC`, [name]);
+  const [info] = await sql.unsafe(`SELECT max(cas) cas, bool_or(carcinogen) carcinogen, bool_or(pbt) pbt, bool_or(pfas) pfas, min(year) lo, max(year) hi FROM tri_releases WHERE chemical = $1`, [name]);
+  const range = (await sql`SELECT min(year) lo, max(year) hi FROM tri_releases`)[0];
+  return { years, state, facs: facs.sort((a: any, b: any) => String(a.facility_name).localeCompare(String(b.facility_name), "en", { numeric: true })), info, range };
 }

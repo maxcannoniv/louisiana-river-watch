@@ -4,6 +4,7 @@ import { esc, softCase, PARISH_LABEL, parishSlug, slugify, fmtDate, isoDate, fmt
 import type { FeedRow, Filters } from "./db.ts";
 import { CHART_CSS, CHART_JS } from "./charts.ts";
 import { CONTACT_CSS } from "./contact.ts";
+import { whatIs, LABEL_TERM, term, EXPLAIN_CSS } from "./explain.ts";
 import { PAGE_SIZE } from "./db.ts";
 
 export const SITE = "Louisiana River Watch";
@@ -148,7 +149,7 @@ ul.cols2{columns:2;column-gap:32px;padding-left:18px;margin:6px 0 0;max-width:no
 `;
 
 const LOGO = `<svg width="22" height="22" viewBox="0 0 26 26" aria-hidden="true"><path d="M3 15c2.5-3 5-3 7.5 0s5 3 7.5 0 3-2 5-2" stroke="#4a6782" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M3 9.5c2.5-3 5-3 7.5 0s5 3 7.5 0 3-2 5-2" stroke="#b5c3d0" stroke-width="2" fill="none" stroke-linecap="round"/></svg>`;
-const NAV: [string, string][] = [["/", "Overview"], ["/dow-hahnville-1-4-dioxane", "Dow 1,4-dioxane"], ["/facilities", "Facilities"], ["/parishes", "Parishes"], ["/records", "All records"], ["/about", "About"], ["/contact", "Contact"]];
+const NAV: [string, string][] = [["/", "Overview"], ["/dow-hahnville-1-4-dioxane", "Dow 1,4-dioxane"], ["/facilities", "Facilities"], ["/parishes", "Parishes"], ["/chemicals", "Chemicals"], ["/records", "All records"], ["/about", "About"], ["/contact", "Contact"]];
 
 const SITE_LD = [{ "@context": "https://schema.org", "@type": "WebSite", name: SITE, url: BASE + "/", description: "Public government records on reported chemical releases, incident reports and enforcement along the lower Mississippi River in Louisiana.", inLanguage: "en-US" },
   { "@context": "https://schema.org", "@type": "Organization", name: SITE, url: BASE + "/", email: "contact@louisianariverwatch.com", contactPoint: { "@type": "ContactPoint", contactType: "corrections", email: "contact@louisianariverwatch.com", url: BASE + "/contact" } }];
@@ -164,14 +165,14 @@ export function page(o: { title: string; description?: string; path: string; bod
 <link rel="icon" href="data:image/svg+xml,${encodeURIComponent(LOGO.replace('aria-hidden="true"', 'xmlns="http://www.w3.org/2000/svg"'))}">
 <meta property="og:title" content="${esc(o.title)}"><meta property="og:site_name" content="${SITE}"><meta property="og:type" content="${o.path === "/" ? "website" : "article"}"><meta property="og:url" content="${esc(BASE + o.path)}"><meta property="og:locale" content="en_US"><meta name="twitter:card" content="summary"><meta name="twitter:title" content="${esc(o.title)}">${o.description ? `<meta name="twitter:description" content="${esc(o.description)}">` : ""}${o.description ? `<meta property="og:description" content="${esc(o.description)}">` : ""}
 ${[...(o.path === "/" ? [SITE_LD] : []), ...(Array.isArray(o.jsonld) ? o.jsonld : o.jsonld ? [o.jsonld] : [])].map(j => `<script type="application/ld+json">${JSON.stringify(j).replace(/</g, "\\u003c")}</script>`).join("")}
-<style>${CSS}${CHART_CSS}${CONTACT_CSS}</style></head><body>
+<style>${CSS}${CHART_CSS}${CONTACT_CSS}${EXPLAIN_CSS}</style></head><body>
 <header class="top"><div class="wrap"><a class="brand" href="/">${LOGO}<span>${SITE}</span></a>
 <input type="checkbox" id="navt" class="navt" aria-label="Show menu"><label for="navt" class="navbtn" aria-hidden="true"><i></i><b>Menu</b></label>
 <nav aria-label="Main">${NAV.map(([h, l]) => `<a href="${h}" class="${h === "/contact" ? "navcta" : ""}${on(h) ? " on" : ""}"${on(h) ? ' aria-current="page"' : ""}>${l}</a>`).join("")}</nav></div></header>
 ${o.hero ? `<section class="hero"><div class="wrap">${o.hero}</div></section>` : ""}
 <main><div class="wrap">${wrapTables(/class="(panel|grid|tiles)/.test(o.body) ? o.body : `<article class="panel">${o.body}</article>`)}${o.path === "/contact" ? "" : `<p class="report">See an error or have a question about this page? <a href="/contact?page=${encodeURIComponent(o.path)}">Contact us</a>, or email <a href="mailto:contact@louisianariverwatch.com">contact@louisianariverwatch.com</a>.</p>`}</div></main>
 <footer><div class="wrap cols"><div><b>${SITE}</b>Public government records on reported chemical releases, incident reports and enforcement along the Mississippi River from Baton Rouge to the Gulf, shown as the sources list them. Every record links to its source. TRI figures are submitted by the facilities and compiled by EPA; NRC entries are initial reports and are not verified; an ECHO listing is an agency action, not a court finding. Information is provided as is and may contain errors; check the linked source before relying on it. Appearing on this site does not mean any company or person did anything wrong.<p class="indep">Louisiana River Watch is an independent informational project. It is not a government agency and is not affiliated with, sponsored by, or endorsed by the U.S. EPA, the U.S. Coast Guard, the Louisiana Department of Environmental Quality, or any other government entity.</p></div>
-<div><b>Sources</b>EPA Toxics Release Inventory · EPA ECHO · National Response Center<br><a href="/about">How this site works</a><br><a href="/contact">Report an error</a></div></div></footer>${CHART_JS}
+<div><b>Sources</b>EPA Toxics Release Inventory · EPA ECHO · National Response Center<br><a href="/about">How this site works</a><br><a href="/glossary">Glossary</a><br><a href="/contact">Report an error</a></div></div></footer>${CHART_JS}
 </body></html>`;
 }
 
@@ -219,7 +220,7 @@ export function pager(f: Filters, total: number, basePath: string) {
 
 // ---------- record pages ----------
 const qty = (n: any, u: string | null) => (n === null || n === undefined ? "not reported" : `${fmtNum(n)} ${unitWord(u, Number(n))}`);
-const facts = (rows: [string, string][]) => `<dl class="facts">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("")}</dl>`;
+const facts = (rows: [string, string][]) => `<dl class="facts">${rows.map(([k, v]) => `<dt>${LABEL_TERM[k] ? term(LABEL_TERM[k], k) : esc(k)}</dt><dd>${v}</dd>`).join("")}</dl>`;
 const sources = (items: { href: string; label: string; note?: string }[]) =>
   `<ul>${items.map(i => `<li><a href="${esc(i.href)}" rel="nofollow">${esc(i.label)}</a>${i.note ? ` <span class="note">${esc(i.note)}</span>` : ""}</li>`).join("")}</ul>`;
 const ld = (headline: string, date: string, desc: string, url: string) => ({ "@context": "https://schema.org", "@type": "Dataset", name: headline, description: desc, datePublished: date || undefined, url: BASE + url, isAccessibleForFree: true, creator: { "@type": "Organization", name: SITE } });
@@ -247,6 +248,22 @@ export const ENF_CONTEXT = `<p>Enforcement and compliance records can describe d
 export const NRC_CONTEXT = `<p>NRC entries are initial reports received by the National Response Center and forwarded to appropriate authorities. They may reflect information supplied by a caller or reporting party and may not have been independently verified or investigated when published. An entry is not, by itself, a finding that a release occurred, that a named facility was responsible, or that environmental harm resulted. Consult the original NRC report and relevant agency follow-up for additional information.</p>`;
 const penaltyText = (p: any) => (Number(p) > 0 ? fmtMoney(p) : "none listed ($0 in ECHO)");
 
+// "Where this fits": the same chemical and year in the parish, the river parishes and Louisiana. Same three levels on every
+// TRI record, computed by one rule, so the comparison is never chosen per record. Shares are arithmetic; no words of size.
+function fitsTable(r: any, f: any) {
+  if (!f || !(Number(f.s_fac) > 0) || !String(r.unit || "Pounds").toLowerCase().startsWith("pound")) return "";
+  const air = (Number(r.fugitive_air) || 0) + (Number(r.stack_air) || 0), tot = Number(r.onsite_total) || 0;
+  const share = (a: number, b: number) => (b > 0 ? `${(a / b * 100) >= 1 ? Math.round(a / b * 100) : (a / b * 100).toFixed(1)}%` : "–");
+  const row = (label: string, fac: any, a: any, w: any, t: any) => `<tr><td>${label}</td><td class="n">${fmtNum(fac, 0)}</td><td class="n">${fmtNum(a, 0)}</td><td class="n">${fmtNum(w, 0)}</td><td class="n">${fmtNum(t, 0)}</td><td class="n">${share(tot, Number(t))}</td></tr>`;
+  return `<h2>Where this fits</h2><p class="sub">The same chemical, ${esc(r.chemical)}, in the same year, ${r.year}, from every TRI form filed in wider areas. Pounds, as reported by the facilities.</p>
+  <table><thead><tr><th>Area</th><th class="n">Facilities reporting</th><th class="n">Air (lb)</th><th class="n">Water (lb)</th><th class="n">Total on-site (lb)</th><th class="n">This form's share of total on-site</th></tr></thead><tbody>
+  ${row("This form", 1, air, r.water, tot)}
+  ${r.parish ? row(esc(PARISH_LABEL(r.parish)), f.p_fac, f.p_air, f.p_water, f.p_tot) : ""}
+  ${row("River parishes (11)", f.r_fac, f.r_air, f.r_water, f.r_tot)}
+  ${row("Louisiana", f.s_fac, f.s_air, f.s_water, f.s_tot)}</tbody></table>
+  <p class="note">Method: sum of every ${r.year} TRI form for ${esc(r.chemical)} reported in pounds, from EPA's TRI Basic Data Files for Louisiana, computed by Louisiana River Watch. Share = this form's total on-site release divided by the area's. <a href="/chemicals/${slugify(r.chemical)}">All ${esc(r.chemical)} reports in the river parishes</a>.</p>`;
+}
+
 export function triPage(d: any, path: string) {
   const r = d.r; const u = r.unit; const fac = softCase(r.facility_name);
   const air = r.fugitive_air === null && r.stack_air === null ? null : (Number(r.fugitive_air) || 0) + (Number(r.stack_air) || 0);
@@ -262,7 +279,7 @@ export function triPage(d: any, path: string) {
   for (let y = hi; y >= lo; y--) { const x = byYear.get(y);
     histRows.push(x ? `<tr><td>${y}${y === r.year ? " (this report)" : ""}</td><td class="n">${fmtNum((Number(x.fugitive_air) || 0) + (Number(x.stack_air) || 0))}</td><td class="n">${fmtNum(x.water)}</td><td class="n">${fmtNum(x.onsite_total)}</td><td>${esc(x.docs)}</td></tr>`
       : `<tr><td>${y}</td><td colspan="4" class="note">No form for this chemical from this facility in the TRI data files loaded here</td></tr>`); }
-  const body = `${badges("tri", r.parish, flags)}<h1>${esc(h)}</h1><p class="summary">${summary}</p>
+  const body = `${badges("tri", r.parish, flags)}<h1>${esc(h)}</h1>${whatIs("tri")}<p class="summary">${summary}</p>
   <h2>Key facts</h2>${facts([
     ["Facility", esc(fac) + (r.parent_co ? ` <span class="note">(parent company listed: ${esc(softCase(r.parent_co))})</span>` : "")],
     ["Location", esc(where || "not listed")], ["Chemical", `${esc(r.chemical)}${r.cas ? ` <span class="note">CAS ${esc(r.cas)}</span>` : ""}`], ["Reporting year", String(r.year)],
@@ -274,6 +291,7 @@ export function triPage(d: any, path: string) {
   <h2>This facility's reports for ${esc(r.chemical)}, by year</h2>
   <table><thead><tr><th>Year</th><th class="n">Air (${unitWord(u)})</th><th class="n">Water</th><th class="n">Total on-site</th><th>Document control no.</th></tr></thead><tbody>${histRows.join("")}</tbody></table>
   <p class="note">Method: figures from each TRI form this facility filed for this chemical, as published in EPA's TRI Basic Data Files for Louisiana (${lo}–${hi}). Air is fugitive plus stack air. Facility-reported figures; changes between years can reflect production, estimation method or reporting.</p>
+  ${fitsTable(r, d.fits)}
   <h2>Source documents</h2>${sources([
     { href: `https://data.epa.gov/efservice/tri_reporting_form/doc_ctrl_num/${encodeURIComponent(r.doc_ctrl_num)}/JSON`, label: `EPA Envirofacts: TRI reporting form ${r.doc_ctrl_num}`, note: `(reporting year ${r.year})` },
     { href: `https://data.epa.gov/efservice/tri_release_qty/doc_ctrl_num/${encodeURIComponent(r.doc_ctrl_num)}/JSON`, label: `EPA Envirofacts: release quantities for form ${r.doc_ctrl_num}` },
@@ -294,7 +312,7 @@ export function echoPage(d: any, path: string) {
   const where = [softCase(r.street), softCase(r.city), r.parish ? PARISH_LABEL(r.parish) : null].filter(Boolean).join(", ");
   const summary = `EPA's Enforcement and Compliance History Online (ECHO) database lists a ${echoKindWord(r.kind)}${r.action_type ? `, "${esc(r.action_type)}",` : ""} under the ${esc(statuteName(r.statute))} for ${esc(fac)}, dated ${fmtDate(r.action_date)}. `
     + `ECHO lists the lead agency as ${esc(r.lead_agency || "not listed")}.` + (r.kind === "formal" ? (Number(r.penalty) > 0 ? ` Penalty amount listed in ECHO: ${fmtMoney(r.penalty)}.` : ` ECHO lists no penalty amount for this action.`) : "");
-  const body = `${badges("echo", r.parish, [r.kind === "formal" ? "Formal action" : "Notice"])}<h1>${esc(h)}</h1><p class="summary">${summary}</p>
+  const body = `${badges("echo", r.parish, [r.kind === "formal" ? "Formal action" : "Notice"])}<h1>${esc(h)}</h1>${whatIs("echo")}<p class="summary">${summary}</p>
   <h2>Key facts</h2>${facts([
     ["Facility", esc(fac)], ["Address", esc(where || "not listed")], ["Record type in ECHO", r.kind === "formal" ? "Formal enforcement action" : "Notice (informal action)"],
     ["Action type (as listed)", esc(r.action_type || "not listed")], ["Statute", esc(statuteName(r.statute))], ["Lead agency (as listed)", esc(r.lead_agency || "not listed")],
@@ -321,7 +339,7 @@ export function nrcPage(d: any, path: string) {
   const summary = `The National Response Center received report ${esc(r.seqnos)} of a possible incident on ${fmtDate(r.incident_at)}${place ? `, reported near ${esc(place)}` : ""}. `
     + `The NRC lists the incident type as "${esc(r.incident_type || "not listed")}" and the cause given by the caller as "${esc(r.incident_cause || "not listed")}". `
     + `NRC entries are initial reports and may not have been verified or investigated when published. Louisiana River Watch has not independently verified this report.`;
-  const body = `${badges("nrc", r.parish, r.waterbody ? [softCase(r.waterbody)] : [])}<h1>${esc(h)}</h1><p class="summary">${summary}</p>
+  const body = `${badges("nrc", r.parish, r.waterbody ? [softCase(r.waterbody)] : [])}<h1>${esc(h)}</h1>${whatIs("nrc")}<p class="summary">${summary}</p>
   <h2>Key facts</h2>${facts([
     ["NRC report number", esc(r.seqnos)], ["Incident date (as reported)", fmtDate(r.incident_at)], ["Status", "Initial report. This site has no record of agency verification or follow-up."], ["Nearest city (as reported)", esc(softCase(r.nearest_city) || "not listed")],
     ["Parish", esc(r.parish ? PARISH_LABEL(r.parish) : `not identified (reported as "${r.raw_county || ""}")`)], ["Body of water (as reported)", esc(r.waterbody ? softCase(r.waterbody) : "not listed")],

@@ -3,6 +3,7 @@
 import * as db from "./db.ts";
 import { page, feedList, recordPath, SITE, TRI_CONTEXT, type Loaded } from "./render.ts";
 import { columns, spark, meter, type Pt } from "./charts.ts";
+import { term, whatIs } from "./explain.ts";
 import { esc, softCase, PARISH_LABEL, slugify, fmtDate, fmtNum, fmtMoney, isoDate } from "./format.ts";
 
 // Short display name for long TRI chemical names, e.g. "Nitrate compounds (water dissociable; ...)" -> "Nitrate compounds". Full name stays on the record page.
@@ -60,9 +61,52 @@ function increaseList(rows: any[], medium: "water" | "air", lo: number) {
       <div class="sp">${spark(pts, `${r.chemical} releases to ${medium} by year`)}</div></li>`; }).join("")}</ul><p class="note">Listed by the size of the reported change. This is not a ranking of facilities, risk or compliance: chemicals differ, and reported pounds alone do not show toxicity, exposure or harm.</p>`;
 }
 
+// ---------- measures table ----------
+// The same measures at every level (river parishes, parish): one row each, the latest complete year, a sparkline of
+// every year, and the source. Rows are in a fixed order by source, never sorted by size.
+type MRow = { group: string; label: string; plain: string; pts: Pt[]; fmt: (n: number) => string; src: string };
+function measuresTable(m: { tri: any[]; nrc: any[]; echo: any[] }) {
+  const hiNow = new Date().getUTCFullYear();
+  const tlo = Number(m.tri[0]?.year ?? hiNow - 5), thi = Number(m.tri.at(-1)?.year ?? tlo);
+  const nlo = Math.max(Number(m.nrc[0]?.year ?? hiNow - 5), tlo + 1);
+  const t = (k: string) => yearSeries(m.tri, k, tlo, thi);
+  const n = (k: string) => yearSeries(m.nrc, k, nlo, hiNow, y => (y === hiNow ? partial(m.nrc.at(-1)?.last) : undefined));
+  const e = (k: string) => yearSeries(m.echo, k, 2022, hiNow, y => (y === hiNow ? partial(m.echo.at(-1)?.last) : undefined));
+  const lbs = (x: number) => `${short(x)} lb`, cnt = (x: number) => fmtNum(x), usd = (x: number) => fmtMoney(x);
+  const TRI = "EPA TRI (facility-submitted)", NRC = "NRC (initial reports)", ECHO = "EPA ECHO";
+  const rows: MRow[] = [
+    { group: "Chemical releases reported by facilities", label: term("fugitive-air", "Released into the air"), plain: "Fugitive plus stack air", pts: t("air"), fmt: lbs, src: TRI },
+    { group: "", label: term("water", "Released into water"), plain: "Rivers, bayous and other water", pts: t("water"), fmt: lbs, src: TRI },
+    { group: "", label: term("land", "Placed in land or injected underground"), plain: "On site: landfills, impoundments, injection wells", pts: t("land"), fmt: lbs, src: TRI },
+    { group: "", label: term("off-site", "Shipped off site"), plain: "For disposal, treatment, recycling or energy recovery", pts: t("offsite"), fmt: lbs, src: TRI },
+    { group: "", label: term("carcinogen-flag", "On-site releases of TRI carcinogen-flagged chemicals"), plain: "Part of air, water and land above; EPA's classification of the chemical, not of exposure", pts: t("carc"), fmt: lbs, src: TRI },
+    { group: "", label: "Facilities filing TRI forms", plain: "Facilities above TRI's reporting thresholds", pts: t("facilities"), fmt: cnt, src: TRI },
+    { group: "Incident reports", label: term("nrc", "Reports to the National Response Center"), plain: "Initial calls, not verified", pts: n("reports"), fmt: cnt, src: NRC },
+    { group: "", label: term("reached-water", "Reports where the caller said material reached water"), plain: "As stated on the call", pts: n("water"), fmt: cnt, src: NRC },
+    { group: "Enforcement", label: term("formal-action", "Formal enforcement actions"), plain: "Orders, consent agreements, penalty actions; not court findings", pts: e("formal"), fmt: cnt, src: ECHO },
+    { group: "", label: term("penalty", "Penalties listed"), plain: "Dollar amounts ECHO lists for formal actions", pts: e("penalties"), fmt: usd, src: ECHO },
+    { group: "", label: term("notice", "Notices (informal actions)"), plain: "Notices of violation and warning letters", pts: e("notices"), fmt: cnt, src: ECHO },
+  ];
+  const body = rows.map(r => {
+    const full = r.pts.filter(p => !p.note && p.v !== null), last = full.at(-1), cur = r.pts.at(-1);
+    const sp = full.length > 1 ? spark(full, r.plain) : "";
+    const so = cur && cur.note && cur.v !== null ? `<span class="pl">${cur.x} so far: ${r.fmt(cur.v)}</span>` : "";
+    return `${r.group ? `<tr class="grp"><th colspan="5" scope="colgroup">${esc(r.group)}</th></tr>` : ""}<tr><td>${r.label}<span class="pl">${esc(r.plain)}</span></td>
+      <td class="n">${last ? `${r.fmt(last.v!)}<span class="pl">${last.x}</span>` : "–"}${so}</td><td class="sp">${sp}</td><td class="yrs note">${full.length ? `${full[0].x}–${full.at(-1)!.x}` : ""}</td><td class="note srcc">${r.src}</td></tr>`; }).join("");
+  return `<table class="mt"><thead><tr><th>Measure</th><th class="n">Latest full year</th><th class="sp">Each year</th><th class="yrs">Years</th><th class="srcc">Source</th></tr></thead><tbody>${body}</tbody></table>
+  <p class="how">How to read this: each row is one measure, always in this order. "Latest full year" is the most recent complete year in the data. The small bars show every year in the range, one bar per year, each row on its own scale; the darkest bar is the latest year. Pounds are summed across different chemicals, which differ in their properties, so a pound total is a count of reported weight, not a measure of risk. Underlined terms link to the <a href="/glossary">glossary</a>.</p>`;
+}
+const QUESTIONS = (y: number) => `<ul class="qs">
+  <li><a href="/parishes">What has been reported in my parish?</a></li>
+  <li><a href="/chemicals">Which chemicals do facilities here report releasing?</a></li>
+  <li><a href="/facilities">Which facilities file chemical release reports?</a></li>
+  <li><a href="/records?source=echo">Which enforcement actions are listed, and for whom?</a></li>
+  <li><a href="/records?source=nrc&amp;year=${y}">What incidents were reported to the NRC in ${y}?</a></li>
+  <li><a href="/glossary">What do the terms in these records mean?</a></li></ul>`;
+
 // ---------- home ----------
 export async function home() {
-  const [tri, nrc0, echo, incW, incA, notable] = await Promise.all([db.triTrend(), db.nrcTrend(), db.echoTrend(), db.topIncreases(8, undefined, "water"), db.topIncreases(5, undefined, "air"), db.feed({ notable: true, page: 1, limit: 8 })]);
+  const [tri, nrc0, echo, incW, incA, notable, ms] = await Promise.all([db.triTrend(), db.nrcTrend(), db.echoTrend(), db.topIncreases(8, undefined, "water"), db.topIncreases(5, undefined, "air"), db.feed({ notable: true, page: 1, limit: 8 }), db.measures()]);
   const lo = Number(tri[0]?.year ?? 2020), hi = Number(tri.at(-1)?.year ?? lo), tLast = tri.at(-1);
   const nrc = nrc0.filter((r: any) => Number(r.year) > lo);
   const hiNow = new Date().getUTCFullYear(), nLo = Number(nrc[0]?.year ?? hiNow - 5);
@@ -82,6 +126,8 @@ export async function home() {
    ${eFull ? `<a class="tile" href="#enforcement"><div class="lbl">Formal enforcement actions listed in EPA ECHO for ${eFull.year}</div><div class="big">${fmtNum(eFull.formal)}${tileSpark(full(ePts).filter(p => Number(p.x) <= Number(eFull.year)), "Formal enforcement actions by year")}</div><p class="sub">${Number(eFull.penalties) > 0 ? `${fmtMoney(eFull.penalties)} in penalties listed` : "No penalty amounts listed"} · EPA ECHO${sparkYears(full(ePts).filter(p => Number(p.x) <= Number(eFull.year)))}</p></a>` : ""}
   </div>`;
   const body = `${tiles}
+  ${panel({ kicker: "Start here", title: "Questions these records can answer", body: QUESTIONS(hiNow) })}
+  ${panel({ id: "measures", kicker: "Eleven river parishes", title: "The records in numbers", sub: "The same measures appear on every parish page. Each comes from one government source, named in the last column; this site only adds them up.", body: measuresTable(ms) })}
   ${panel({ kicker: `Toxics Release Inventory · ${hi}`, title: "Reported increases in releases to water", sub: `Facility and chemical pairs with the biggest rise in pounds reported released to water from ${hi - 1} to ${hi}, as the facilities reported them to EPA. Changes from year to year can reflect changes in a facility's production, estimation method or reporting, not only in releases. The small chart shows ${lo}–${hi}; a flat gray mark means no form that year.`, body: increaseList(incW, "water", lo) })}
   ${panel({ kicker: `Toxics Release Inventory · ${hi}`, title: "Reported increases in releases to air", sub: `Same method, for reported fugitive and stack air releases. Changes from year to year can reflect changes in a facility's production, estimation method or reporting, not only in releases.`, body: increaseList(incA, "air", lo) + `<div class="cta"><a class="more" href="/facilities">Facility directory →</a></div>` })}
   ${chartPanel({ id: "releases", kicker: "Toxics Release Inventory", title: "Releases facilities reported, by year", sub: "Pounds of TRI-listed chemicals reported released to air and water in the eleven river parishes, summed from every TRI form. These are the facilities' own reported figures, compiled by EPA. A total of pounds across different chemicals is a descriptive summary, not a measure of risk.", pts: triPts, unit: "lb", side: compare(triPts, n => short(n) + " lb", "Reported") })}
@@ -132,13 +178,14 @@ export async function facilityPage(trifd: string, reqPath: string, loaded?: Load
 
 // ---------- parish ----------
 export async function parishOverview(parish: string) {
-  const [tri, nrc0, echo, inc, top] = await Promise.all([db.triTrend(parish), db.nrcTrend(parish), db.echoTrend(parish), db.topIncreases(5, parish, "water"), db.facilityDirectory(parish)]);
+  const [tri, nrc0, echo, inc, top, ms] = await Promise.all([db.triTrend(parish), db.nrcTrend(parish), db.echoTrend(parish), db.topIncreases(5, parish, "water"), db.facilityDirectory(parish), db.measures(parish)]);
   const hiNow = new Date().getUTCFullYear(), lo = Number(tri[0]?.year ?? 2020), hi = Number(tri.at(-1)?.year ?? lo);
   const nrc = nrc0.filter((r: any) => Number(r.year) > lo);
   const triPts = airWater(tri, lo, hi);
   const nrcPts = yearSeries(nrc, "reports", Number(nrc[0]?.year ?? hiNow - 5), hiNow, y => (y === hiNow ? partial(nrc.at(-1)?.last) : undefined));
   const ePts = yearSeries(echo, "formal", 2022, hiNow, y => (y === hiNow ? partial(echo.at(-1)?.last) : undefined));
-  return `${chartPanel({ kicker: "Toxics Release Inventory", title: "Releases facilities reported, by year", sub: "Pounds reported released to air and water. Facilities' own reported figures, compiled by EPA; a descriptive summary, not a measure of risk.", pts: triPts, unit: "lb", side: compare(triPts, n => short(n) + " lb", "Reported") })}
+  return `${panel({ id: "measures", kicker: PARISH_LABEL(parish), title: "The records in numbers", sub: `The same measures as on the <a href="/#measures">overview</a>, for ${esc(PARISH_LABEL(parish))} only.`, body: measuresTable(ms) })}
+  ${chartPanel({ kicker: "Toxics Release Inventory", title: "Releases facilities reported, by year", sub: "Pounds reported released to air and water. Facilities' own reported figures, compiled by EPA; a descriptive summary, not a measure of risk.", pts: triPts, unit: "lb", side: compare(triPts, n => short(n) + " lb", "Reported") })}
   ${top.length ? panel({ kicker: "Toxics Release Inventory", title: "Facilities in this parish", sub: "Facilities that filed TRI forms, in alphabetical order. This is a directory, not a ranking.", body: `<ul class="cols2">${top.map((r: any) => `<li><a href="${esc(facilityPath(r.trifd, r.facility_name))}">${esc(softCase(r.facility_name))}</a> <span class="note">${r.first_year === r.last_year ? r.first_year : `${r.first_year}–${r.last_year}`}</span></li>`).join("")}</ul>` }) : ""}
   ${inc.length ? panel({ kicker: `Toxics Release Inventory · ${hi}`, title: "Reported increases in releases to water", sub: `From ${hi - 1} to ${hi}, as reported by the facilities. Changes from year to year can reflect changes in a facility's production, estimation method or reporting, not only in releases.`, body: increaseList(inc, "water", lo) }) : ""}
   ${chartPanel({ kicker: "National Response Center", title: "Reports to the National Response Center, by year", sub: "Initial reports to the NRC, not verified.", pts: nrcPts, unit: "reports", side: compare(nrcPts, n => fmtNum(n), "Reports") })}

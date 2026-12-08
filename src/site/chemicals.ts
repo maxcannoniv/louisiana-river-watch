@@ -1,0 +1,47 @@
+// Chemical pages: every chemical facilities in the river parishes reported to TRI, alphabetically, and one page per chemical.
+// Chemicals may be described by their pounds; facilities on these pages are listed alphabetically, never ranked.
+import * as db from "./db.ts";
+import { page, recordPath } from "./render.ts";
+import { columns, type Pt } from "./charts.ts";
+import { whatIs, term } from "./explain.ts";
+import { esc, softCase, PARISH_LABEL, slugify, fmtNum } from "./format.ts";
+import { facilityPath } from "./bigpicture.ts";
+
+let idx: { at: number; rows: any[] } | null = null;
+async function index() { if (!idx || Date.now() - idx.at > 3600_000) idx = { at: Date.now(), rows: await db.chemicalIndex() }; return idx.rows; }
+export const chemicalPath = (name: string) => `/chemicals/${slugify(name)}`;
+const flagsOf = (r: any) => [r.carcinogen ? term("carcinogen-flag", "TRI carcinogen flag") : "", r.pbt ? term("pbt", "PBT flag") : "", r.pfas ? term("pfas", "PFAS flag") : ""].filter(Boolean).join(", ");
+
+export async function chemicalsIndexPage() {
+  const rows = await index(); const hi = Math.max(0, ...rows.map((r: any) => Number(r.last_year) || 0));
+  const body = `<h1>Chemicals</h1><p class="lead">Every chemical that facilities in the eleven river parishes reported to EPA's Toxics Release Inventory in the years loaded on this site, in alphabetical order.</p>${whatIs("tri")}
+  <table><thead><tr><th>Chemical</th><th class="n">Facilities reporting (all years)</th><th class="n">Air and water, ${hi} (lb)</th><th>Years reported</th><th>TRI flags</th></tr></thead><tbody>
+  ${rows.map((r: any) => `<tr><td><a href="${chemicalPath(r.chemical)}">${esc(r.chemical)}</a></td><td class="n">${fmtNum(r.facilities, 0)}</td><td class="n">${r.aw_latest === null ? "–" : fmtNum(r.aw_latest, 0)}</td><td>${r.first_year === r.last_year ? r.first_year : `${r.first_year}–${r.last_year}`}</td><td class="note">${flagsOf(r)}</td></tr>`).join("")}</tbody></table>
+  <p class="note">${rows.length} chemicals. Pounds are the facilities' own reported figures, compiled by EPA. A dash means no form in pounds for ${hi}. Flags are fields in EPA's TRI data that describe the chemical's classification, not the effect of any release.</p>`;
+  return page({ title: "Chemicals reported in the Louisiana river parishes (EPA TRI)", path: "/chemicals", body, description: "Every chemical facilities in the Louisiana river parishes reported to the EPA Toxics Release Inventory, with yearly pounds and the facilities that reported each one." });
+}
+
+export async function chemicalPage(slug: string): Promise<string | null> {
+  const row = (await index()).find((r: any) => slugify(r.chemical) === slug); if (!row) return null;
+  const name = row.chemical as string, d = await db.chemical(name);
+  const lo = Number(d.range.lo), hi = Number(d.range.hi), by = new Map(d.years.map((y: any) => [Number(y.year), y])), st = new Map(d.state.map((y: any) => [Number(y.year), y]));
+  const pts: Pt[] = []; for (let y = lo; y <= hi; y++) { const r: any = by.get(y); pts.push({ x: String(y), v: r && r.air !== null ? Number(r.air) + Number(r.water || 0) : null }); }
+  const rows: string[] = []; for (let y = hi; y >= lo; y--) { const r: any = by.get(y), s: any = st.get(y);
+    rows.push(r ? `<tr><td>${y}</td><td class="n">${fmtNum(r.facilities, 0)}</td><td class="n">${fmtNum(r.air, 0)}</td><td class="n">${fmtNum(r.water, 0)}</td><td class="n">${fmtNum(r.land, 0)}</td><td class="n">${fmtNum(r.offsite, 0)}</td><td class="n">${s ? fmtNum(s.onsite, 0) : "–"}</td><td class="n">${s && Number(s.onsite) > 0 ? Math.round(Number(s.scope_onsite) / Number(s.onsite) * 100) + "%" : "–"}</td></tr>`
+      : `<tr><td>${y}</td><td colspan="7" class="note">No forms for this chemical from river-parish facilities in the TRI data loaded here</td></tr>`); }
+  const body = `<div class="crumb"><a href="/chemicals">Chemicals</a></div><h1>${esc(name)}</h1>
+  <p class="lead">Releases of ${esc(name)} that facilities in the eleven river parishes reported to EPA's Toxics Release Inventory, ${lo}–${hi}.${d.info.cas ? ` CAS number ${esc(d.info.cas)}.` : ""}</p>${whatIs("tri")}
+  ${flagsOf(d.info) ? `<p class="note">EPA's TRI data list these flags for this chemical: ${flagsOf(d.info)}. They describe the chemical's classification, not exposure from these releases.</p>` : ""}
+  <h2>Released to air and water, by year</h2>${columns(pts, { title: `${name}: reported releases to air and water, river parishes`, unit: "lb", source: "EPA Toxics Release Inventory, Basic Data Files for Louisiana (facility-submitted, compiled by EPA). Summed by Louisiana River Watch." })}
+  <h2>Every year, by where it went</h2>
+  <table><thead><tr><th>Year</th><th class="n">Facilities</th><th class="n">${term("fugitive-air", "Air")} (lb)</th><th class="n">${term("water", "Water")} (lb)</th><th class="n">${term("land", "Land and injection")} (lb)</th><th class="n">${term("off-site", "Sent off site")} (lb)</th><th class="n">Louisiana, total on-site (lb)</th><th class="n">River parishes' share of Louisiana</th></tr></thead><tbody>${rows.join("")}</tbody></table>
+  <p class="note">Method: sum of every TRI form for this chemical reported in pounds by facilities in the eleven river parishes, from EPA's TRI Basic Data Files for Louisiana. The Louisiana column covers every facility in the state. Forms reported in grams are not included in the pound totals.</p>
+  <h2>Facilities that reported it</h2><p class="sub">Alphabetical. This is a directory, not a ranking. Figures are from each facility's most recent form for this chemical.</p>
+  <table><thead><tr><th>Facility</th><th>Parish</th><th class="n">Latest year</th><th class="n">Air</th><th class="n">Water</th></tr></thead><tbody>
+  ${d.facs.map((f: any) => { const u = String(f.unit || "Pounds").toLowerCase().startsWith("gram") ? " g" : " lb";
+    return `<tr><td><a href="${facilityPath(f.trifd, f.facility_name)}">${esc(softCase(f.facility_name))}</a></td><td>${esc(PARISH_LABEL(f.parish).replace(" Parish", ""))}</td><td class="n"><a href="${esc(recordPath("tri", f.doc_ctrl_num, [softCase(f.facility_name), name, String(f.year)]))}">${f.year}</a></td><td class="n">${fmtNum(f.air, 0)}${u}</td><td class="n">${fmtNum(f.water, 0)}${u}</td></tr>`; }).join("")}</tbody></table>
+  <h2>About this chemical</h2><p>For what ${esc(name)} is, how it is used, and what health agencies say about it, see the U.S. Agency for Toxic Substances and Disease Registry's <a href="https://wwwn.cdc.gov/TSP/ToxFAQs/ToxFAQsLanding.aspx" rel="nofollow">ToxFAQs</a> and EPA's <a href="https://iris.epa.gov/AtoZ/" rel="nofollow">IRIS assessments</a>, where one exists. Pounds released, by themselves, do not show the concentration of a chemical in air or water, or anyone's exposure.</p>`;
+  return page({ title: `${name}: releases reported in the Louisiana river parishes (EPA TRI)`, path: chemicalPath(name), body,
+    description: `Pounds of ${name} that facilities in the Louisiana river parishes reported releasing to air, water and land each year, from the EPA Toxics Release Inventory, with the facilities that reported it.` });
+}
+export async function chemicalSlugs() { return (await index()).map((r: any) => chemicalPath(r.chemical)); }
