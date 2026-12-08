@@ -162,7 +162,7 @@ const SRC_TRI = SRC["Toxics Release Inventory"], SRC_NRC = SRC["National Respons
 async function mapFor(parish?: string) {
   const y = new Date().getUTCFullYear() - 1; const { fac, nrc } = await db.mapPoints(y, parish);
   const pts: MapPt[] = [...fac.map((f: any) => ({ lat: Number(f.lat), lon: Number(f.lon), kind: "fac" as const, label: softCase(f.facility_name), href: facilityPath(f.trifd, f.facility_name) })),
-    ...nrc.map((r: any) => ({ lat: Number(r.lat), lon: Number(r.lon), kind: "nrc" as const, label: `NRC report ${r.seqnos}, ${fmtDate(r.incident_at)}${r.nearest_city ? `, near ${softCase(r.nearest_city)}` : ""}`, href: recPath("nrc", r.seqnos, [r.nearest_city, isoDate(r.incident_at)]) }))];
+    ...nrc.map((r: any) => ({ lat: Number(r.lat), lon: Number(r.lon), kind: "nrc" as const, label: `NRC report ${r.seqnos}, ${fmtDate(r.incident_at)}${r.nearest_city ? `, near ${softCase(r.nearest_city)}` : ""}`, href: recPath("nrc", r.seqnos, [r.incident_type, r.nearest_city, isoDate(r.incident_at)]) }))];
   return riverMap({ parish, points: pts, nrcYear: String(y), id: parish ? "mp" : "mh" });
 }
 

@@ -126,7 +126,7 @@ export async function lastRuns() {
 export async function sitemapIds() {
   return await sql`SELECT 'tri' kind, doc_ctrl_num rid, facility_name s, chemical a, year::text e FROM tri_releases WHERE parish IN (SELECT parish FROM scope_parishes)
     UNION ALL SELECT 'echo', a.id, f.name, a.action_type, a.action_date::text FROM echo_actions a JOIN echo_facilities f USING (registry_id) WHERE f.parish IN (SELECT parish FROM scope_parishes)
-    UNION ALL SELECT 'nrc', seqnos, nearest_city, incident_type, report_year::text FROM nrc_incidents WHERE parish IN (SELECT parish FROM scope_parishes)`;
+    UNION ALL SELECT 'nrc', seqnos, nearest_city, incident_type, incident_at::date::text FROM nrc_incidents WHERE parish IN (SELECT parish FROM scope_parishes)`;
 }
 
 // 1,4-dioxane TRI forms in the river parishes, one row per facility and year (for the topic pages).
@@ -292,7 +292,7 @@ export async function mapPoints(nrcYear: number, parish?: string) {
   const w = parish ? "parish = $2" : `parish IN ${SCOPE}`, args: unknown[] = parish ? [nrcYear, parish] : [nrcYear];
   const fac = await sql.unsafe(`SELECT trifd, max(facility_name) facility_name, avg(lat) lat, avg(lon) lon FROM tri_releases
     WHERE lat IS NOT NULL AND lon IS NOT NULL AND ${w} AND $1::int IS NOT NULL GROUP BY trifd`, args);
-  const nrc = await sql.unsafe(`SELECT seqnos, incident_at, nearest_city, lat, lon FROM nrc_incidents
+  const nrc = await sql.unsafe(`SELECT seqnos, incident_at, incident_type, nearest_city, lat, lon FROM nrc_incidents
     WHERE lat IS NOT NULL AND lon IS NOT NULL AND extract(year FROM incident_at) = $1 AND ${w}`, args);
   return { fac, nrc };
 }

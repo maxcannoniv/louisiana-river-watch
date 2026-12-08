@@ -70,12 +70,12 @@ async function route(req: Request): Promise<Response> {
     if (!INDEXING) return new Response("", { status: 404 });
     const ids = await db.sitemapIds();
     const urls = ["/", ...TOPIC_PATHS, "/records", "/facilities", "/parishes", "/chemicals", "/glossary", "/near", "/about", "/contact", ...(await chemicalSlugs()), ...(await db.facilityIdsForSitemap()).map((r: any) => bp.facilityPath(r.trifd, r.n)), ...(await db.scopeParishes()).map(p => `/parishes/${parishSlug(p)}`),
-      ...ids.map((r: any) => r.kind === "tri" ? recordPath("tri", r.rid, [softCase(r.s), r.a, r.e]) : r.kind === "echo" ? recordPath("echo", r.rid, [softCase(r.s), r.a, r.e]) : recordPath("nrc", r.rid, [r.a, r.s]))];
+      ...ids.map((r: any) => r.kind === "tri" ? recordPath("tri", r.rid, [softCase(r.s), r.a, r.e]) : r.kind === "echo" ? recordPath("echo", r.rid, [softCase(r.s), r.a, r.e]) : recordPath("nrc", r.rid, [r.a, r.s, r.e]))];
     return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.slice(0, 50000).map(x => `<url><loc>${esc(BASE + x)}</loc></url>`).join("")}</urlset>`, { headers: headers("application/xml") });
   }
 
   if (path === "/") {
-    if (u.search) return Response.redirect(new URL("/records" + u.search, u).toString(), 301); // old feed links
+    if (u.search) return Response.redirect(BASE + "/records" + u.search, 301); // old feed links (absolute https URL, one hop)
     return html(await bp.home());
   }
   if (path === "/records") {
@@ -91,7 +91,7 @@ async function route(req: Request): Promise<Response> {
   if (cm) { const h = await chemicalPage(cm[1]); return h ? html(h) : notFound(); }
   if (path === "/glossary") return html(page({ title: "Glossary: terms in TRI, ECHO and NRC records", path, body: glossaryBody(), description: "Plain-language definitions of the terms used in EPA Toxics Release Inventory, EPA ECHO enforcement and National Response Center records, with agency sources." }));
   let fm = /^\/facilities\/([0-9A-Z]+)(?:-[a-z0-9-]*)?$/.exec(path);
-  if (fm) { const r = await bp.facilityPage(fm[1], path, await loaded()); if (!r) return notFound(); return r.redirect ? Response.redirect(new URL(r.redirect, u).toString(), 301) : html(r.html!); }
+  if (fm) { const r = await bp.facilityPage(fm[1], path, await loaded()); if (!r) return notFound(); return r.redirect ? Response.redirect(BASE + r.redirect, 301) : html(r.html!); }
 
   if (path === "/parishes") {
     const list = (await lookups()).list;
@@ -117,7 +117,7 @@ async function route(req: Request): Promise<Response> {
     const canon = kind === "tri" ? recordPath("tri", id, [softCase(r.facility_name), r.chemical, String(r.year)])
       : kind === "echo" ? recordPath("echo", id, [softCase(r.name), r.action_type, isoDate(r.action_date)])
       : recordPath("nrc", id, [r.incident_type, r.nearest_city, isoDate(r.incident_at)]);
-    if (decodeURIComponent(canon) !== path) return Response.redirect(new URL(canon, u).toString(), 301);
+    if (decodeURIComponent(canon) !== path) return Response.redirect(BASE + canon, 301); // BASE, not the request URL: behind the proxy the request is plain http
     return html(kind === "tri" ? triPage(d, canon) : kind === "echo" ? echoPage(d, canon) : nrcPage(d, canon));
   }
 
