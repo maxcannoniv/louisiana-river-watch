@@ -21,12 +21,22 @@ const partial = (last: any) => { const d = last ? new Date(last) : null; return 
 const pct = (a: number, b: number) => (b > 0 ? `${a >= b ? "+" : "−"}${Math.abs(Math.round(((a - b) / b) * 100))}% from ${""}` : "");
 
 // ---------- building blocks ----------
+// Source line printed under each chart (Tufte, Beautiful Evidence: document the evidence). States where the numbers come from and what this site did to them.
+const SRC: Record<string, string> = {
+  "Toxics Release Inventory": "EPA Toxics Release Inventory, Basic Data Files for Louisiana (facility-submitted, compiled by EPA). Summed by Louisiana River Watch.",
+  "National Response Center": "National Response Center annual incident data (initial reports). Counted by Louisiana River Watch.",
+  "EPA ECHO": "EPA Enforcement and Compliance History Online (ECHO). Counted by Louisiana River Watch.",
+};
+const full = (pts: Pt[]) => pts.filter(p => !p.note);
+// A sparkline in a summary figure, with its years stated next to it so the small bars carry their own label.
+const tileSpark = (pts: Pt[], label: string) => (pts.length > 1 ? spark(pts, label) : "");
+const sparkYears = (pts: Pt[]) => (pts.length > 1 ? ` · small bars: ${pts[0].x}–${pts.at(-1)!.x}` : "");
 const panel = (o: { id?: string; kicker?: string; title: string; sub?: string; body: string }) =>
   `<section class="panel"${o.id ? ` id="${o.id}"` : ""}>${o.kicker ? `<div class="kicker">${esc(o.kicker)}</div>` : ""}<h2>${esc(o.title)}</h2>${o.sub ? `<p class="sub">${o.sub}</p>` : ""}${o.body}</section>`;
 type Side = { k: string; v: string; d?: string };
 const side = (items: Side[]) => `<div class="facts-side">${items.map(i => `<div><div class="k">${esc(i.k)}</div><div class="v">${i.v}</div>${i.d ? `<div class="d">${i.d}</div>` : ""}</div>`).join("")}</div>`;
-const chartPanel = (o: { id?: string; kicker: string; title: string; sub: string; pts: Pt[]; unit: string; side: Side[]; caption?: string }) =>
-  panel({ id: o.id, kicker: o.kicker, title: o.title, sub: o.sub, body: `<div class="split"><div>${columns(o.pts, { title: o.title, unit: o.unit, caption: o.caption })}</div>${side(o.side)}</div>` });
+const chartPanel = (o: { id?: string; kicker: string; title: string; sub: string; pts: Pt[]; unit: string; side: Side[]; caption?: string; source?: string }) =>
+  panel({ id: o.id, kicker: o.kicker, title: o.title, sub: o.sub, body: `<div class="split"><div>${columns(o.pts, { title: o.title, unit: o.unit, caption: o.caption, source: o.source || SRC[o.kicker] })}</div>${side(o.side)}</div>` });
 // Latest complete value vs the one before it, as side facts.
 function compare(pts: Pt[], fmt: (n: number) => string, label: string): Side[] {
   const full = pts.filter(p => p.v !== null && !p.note); const a = full.at(-1), b = full.at(-2);
@@ -67,9 +77,9 @@ export async function home() {
   const hero = `<h1>What the government records show along the lower Mississippi</h1>
   <p>Chemical release reports, incident reports and enforcement records for the eleven parishes from Baton Rouge to the Gulf, as filed with EPA, the Louisiana Department of Environmental Quality and the National Response Center. Every record links to its source, and each chart states how it was computed.</p>`;
   const tiles = `<div class="tiles">
-   ${tLast ? `<a class="tile" href="#releases"><div class="lbl">TRI-listed chemicals that facilities reported releasing to air and water in ${tLast.year}</div><div class="big">${short(Number(tLast.air) + Number(tLast.water))} lb</div><p class="sub">${tLast.facilities} facilities · EPA Toxics Release Inventory</p></a>` : ""}
-   ${nFull ? `<a class="tile" href="#spills"><div class="lbl">Incident reports made to the National Response Center in ${nFull.year}</div><div class="big">${fmtNum(nFull.reports)}</div><p class="sub">In ${fmtNum(nFull.notable)}, the report said 100+ gallons reached water · initial reports, not verified</p></a>` : ""}
-   ${eFull ? `<a class="tile" href="#enforcement"><div class="lbl">Formal enforcement actions listed in EPA ECHO for ${eFull.year}</div><div class="big">${fmtNum(eFull.formal)}</div><p class="sub">${Number(eFull.penalties) > 0 ? `${fmtMoney(eFull.penalties)} in penalties listed` : "No penalty amounts listed"} · EPA ECHO</p></a>` : ""}
+   ${tLast ? `<a class="tile" href="#releases"><div class="lbl">TRI-listed chemicals that facilities reported releasing to air and water in ${tLast.year}</div><div class="big">${short(Number(tLast.air) + Number(tLast.water))} lb${tileSpark(full(triPts), "Reported air and water releases by year")}</div><p class="sub">${tLast.facilities} facilities · EPA Toxics Release Inventory${sparkYears(full(triPts))}</p></a>` : ""}
+   ${nFull ? `<a class="tile" href="#spills"><div class="lbl">Incident reports made to the National Response Center in ${nFull.year}</div><div class="big">${fmtNum(nFull.reports)}${tileSpark(full(nrcPts).filter(p => Number(p.x) <= Number(nFull.year)), "NRC reports by year")}</div><p class="sub">In ${fmtNum(nFull.notable)}, the report said 100+ gallons reached water · initial reports, not verified${sparkYears(full(nrcPts).filter(p => Number(p.x) <= Number(nFull.year)))}</p></a>` : ""}
+   ${eFull ? `<a class="tile" href="#enforcement"><div class="lbl">Formal enforcement actions listed in EPA ECHO for ${eFull.year}</div><div class="big">${fmtNum(eFull.formal)}${tileSpark(full(ePts).filter(p => Number(p.x) <= Number(eFull.year)), "Formal enforcement actions by year")}</div><p class="sub">${Number(eFull.penalties) > 0 ? `${fmtMoney(eFull.penalties)} in penalties listed` : "No penalty amounts listed"} · EPA ECHO${sparkYears(full(ePts).filter(p => Number(p.x) <= Number(eFull.year)))}</p></a>` : ""}
   </div>`;
   const body = `${tiles}
   ${panel({ kicker: `Toxics Release Inventory · ${hi}`, title: "Reported increases in releases to water", sub: `Facility and chemical pairs with the biggest rise in pounds reported released to water from ${hi - 1} to ${hi}, as the facilities reported them to EPA. Changes from year to year can reflect changes in a facility's production, estimation method or reporting, not only in releases. The small chart shows ${lo}–${hi}; a flat gray mark means no form that year.`, body: increaseList(incW, "water", lo) })}
