@@ -1,0 +1,38 @@
+url,status,ms,title_len,canonical,meta_robots,h1_count,jsonld_types,meta_desc_len,words,note
+/,200,468,98,self,"index,follow",1,,194,3575,
+/dow-hahnville-1-4-dioxane,200,53,80,self,"index,follow",1,Article; FAQPage,250,1731,
+/1-4-dioxane-louisiana-river-parishes,200,132,93,self,"index,follow",1,Dataset,189,561,
+/records,200,532,35,self,"index,follow",1,,133,1650,
+/facilities,200,74,92,self,"index,follow",1,,152,1994,
+/parishes,200,39,38,self,"index,follow",1,,65,218,
+/chemicals,200,47,84,self,"index,follow",1,,165,728,
+/glossary,200,35,68,self,"index,follow",1,,157,1136,
+/near,200,33,47,self,"index,follow",1,,99,274,
+/about,200,34,38,self,"index,follow",1,,97,1518,
+/contact,200,32,47,self,"index,follow",1,,63,280,
+/facilities/7003WCVFFS2317E-redguard-llc,200,64,71,self,"index,follow",1,,123,834,
+/facilities/70346CFNDSHWY30-cf-i…,200,86,85,self,"index,follow",1,,137,1459,
+/facilities/7007WVLRPR1492R-vale…,200,65,91,self,"index,follow",1,,143,1254,
+/facilities/7080WBTNRG1261S-barr…,200,63,113,self,"index,follow",1,,165,1056,
+/parishes/ascension,200,126,63,self,"index,follow",1,,158,2926,
+/parishes/jefferson,200,87,63,self,"index,follow",1,,158,2948,
+/parishes/st-charles,200,106,65,self,"index,follow",1,,160,3090,
+/chemicals/1-1-1-2-tetrachloroet…,200,50,110,self,"index,follow",1,,213,653,
+/chemicals/barium-and-barium-com…,200,51,112,self,"index,follow",1,,216,688,
+/chemicals/dioxin-and-dioxin-lik…,200,49,117,self,"index,follow",1,,220,849,
+/chemicals/n-methylolacrylamide…,200,47,105,self,"index,follow",1,,208,621,
+/records/tri/1320219102668-…,200,47,108,self,"index,follow",1,Dataset,300,1016,
+/records/tri/1321220240725-…,200,49,135,self,"index,follow",1,Dataset,300,1072,
+/records/tri/1322220809519-…,200,50,146,self,"index,follow",1,Dataset,300,1089,
+/records/tri/1323223243635-…,200,41,136,self,"index,follow",1,Dataset,300,806,
+/records/tri/1324223053974-…,200,57,127,self,"index,follow",1,Dataset,300,862,
+/records/echo/14db67e2aab2…,200,59,126,self,"index,follow",1,Dataset,300,599,
+/records/echo/e57fba98f7f4…,200,69,118,self,"index,follow",1,Dataset,232,874,
+/records/echo/af41ad40d9df…,200,62,120,self,"index,follow",1,Dataset,300,633,
+/records/echo/0ddf8321af56…,200,49,105,self,"index,follow",1,Dataset,221,602,
+/records/nrc/1335306-fixed-geismar,301,,,,,,,,,sitemap URL redirects to …-2022-05-06; in-browser follow failed (redirect Location likely http)
+/records/nrc/1326767-fixed…,301,,,,,,,,,sitemap URL redirects
+/records/nrc/1371839-pipel…,301,,,,,,,,,sitemap URL redirects
+/records/nrc/1421771-vesse…,301,,,,,,,,,sitemap URL redirects
+/llms.txt,404,33,,,,,,,,not published (optional surface)
+/does-not-exist,404,35,,,,,,,,x-robots-tag noindex (correct)
