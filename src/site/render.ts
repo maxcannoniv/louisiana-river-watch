@@ -1,0 +1,304 @@
+// HTML for the River Watch site. Every sentence on a record page is built from the record's own fields,
+// attributed to its source. No adjectives of judgment, no characterizing intent (see project editorial standards).
+import { esc, softCase, PARISH_LABEL, parishSlug, slugify, fmtDate, isoDate, fmtNum, fmtMoney, unitWord, statuteName } from "./format.ts";
+import type { FeedRow, Filters } from "./db.ts";
+import { CHART_CSS, CHART_JS } from "./charts.ts";
+import { CONTACT_CSS } from "./contact.ts";
+import { PAGE_SIZE } from "./db.ts";
+
+export const SITE = "Louisiana River Watch";
+const BASE = (Bun.env.SITE_URL || "https://louisianariverwatch.com").replace(/\/$/, "");
+// INDEXING=on: whole site indexable. INDEXING=topics: only the topic pages (TOPIC_PATHS) and the record pages they feature.
+// Anything else (default): noindex everywhere. Turn on only with Max's approval.
+export const INDEXING = Bun.env.INDEXING === "on";
+const GSV = Bun.env.GOOGLE_SITE_VERIFICATION || ""; // Search Console HTML-tag verification token
+export const INDEX_TOPICS = INDEXING || Bun.env.INDEXING === "topics";
+export const TOPIC_PATHS = ["/dow-hahnville-1-4-dioxane", "/1-4-dioxane-louisiana-river-parishes"];
+export const TOPIC_RECORD_PREFIXES = ["/records/tri/1324222834780"]; // Union Carbide St. Charles, 1,4-dioxane, TRI 2024
+export const indexable = (path: string) => INDEXING || (INDEX_TOPICS && (TOPIC_PATHS.includes(path) || TOPIC_RECORD_PREFIXES.some(x => path.startsWith(x))));
+
+export const SOURCE_LABEL: Record<string, string> = { tri: "EPA TRI", echo: "EPA ECHO", nrc: "NRC" };
+const RECORD_TYPE: Record<string, string> = {
+  tri: "Annual release report (facility-reported estimates)",
+  echo: "Enforcement record",
+  nrc: "Spill/release report (initial caller report, unverified)",
+};
+
+// ---------- URLs and headlines ----------
+export function recordPath(kind: string, rid: string, parts: (string | null | undefined)[]) {
+  const s = slugify(parts.filter(Boolean).join(" "));
+  return `/records/${kind}/${encodeURIComponent(rid)}${s ? "-" + s : ""}`;
+}
+export function feedPath(r: FeedRow) {
+  if (r.kind === "tri") return recordPath("tri", r.rid, [softCase(r.subject), r.a, r.e]);
+  if (r.kind === "echo") return recordPath("echo", r.rid, [softCase(r.subject), r.a, isoDate(r.d)]);
+  return recordPath("nrc", r.rid, [r.a, r.subject, isoDate(r.d)]);
+}
+const echoKindWord = (k: string | null) => (k === "formal" ? "formal enforcement action" : "notice");
+
+export function headline(r: FeedRow): string {
+  if (r.kind === "tri") {
+    const n = r.b === null ? null : Number(r.b);
+    return n === null
+      ? `${softCase(r.subject)} filed a ${r.e} TRI report for ${r.a}`
+      : `${softCase(r.subject)} reported ${fmtNum(n)} ${unitWord(r.c, n)} of ${r.a} released on site in ${r.e}`;
+  }
+  if (r.kind === "echo") return `ECHO lists ${r.a ? softCase(r.a) : "an " + echoKindWord(r.c)}${r.b ? ` (${r.b})` : ""} for ${softCase(r.subject)}, ${fmtDate(r.d)}`;
+  const mat = r.b ? softCase(r.b.split("; ")[0]) + (r.b.includes("; ") ? " and other materials" : "") : null;
+  const near = softCase(r.subject) || PARISH_LABEL(r.parish);
+  if (mat) return `Report to the NRC involving ${mat} near ${near}, ${fmtDate(r.d)}`;
+  const t = (r.a || "").toLowerCase();
+  return `Report to the NRC of ${t ? (/^[aeiou]/.test(t) ? "an " : "a ") + t + " incident" : "an incident"} near ${near}, ${fmtDate(r.d)}`;
+}
+
+// ---------- layout ----------
+const CSS = `
+:root{--ink:#0f1f2e;--ink2:#33475b;--muted:#5f7184;--line:#e3e8ee;--bg:#f5f7fa;--card:#fff;--navy:#0b2540;--navy2:#123a63;--accent:#257de0;--accent-d:#1b64be;--link:#1b64be;--tri:#2a5b8a;--echo:#7a5a17;--nrc:#2d6b52;--r:10px}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;font:16px/1.6 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased}
+a{color:var(--link);text-decoration-thickness:1px;text-underline-offset:2px}a:hover{color:var(--accent-d)}
+.wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+header.top{background:var(--navy);color:#fff;position:sticky;top:0;z-index:5;box-shadow:0 1px 0 rgba(255,255,255,.06)}
+header.top .wrap{display:flex;align-items:center;gap:28px;height:60px}
+.brand{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none;font-weight:700;letter-spacing:-.01em;font-size:1.05rem;white-space:nowrap}.brand:hover{color:#fff}
+.brand svg{flex:none}
+nav{display:flex;align-items:center;gap:4px;overflow-x:auto;scrollbar-width:none}nav::-webkit-scrollbar{display:none}
+nav a{color:rgba(255,255,255,.78);text-decoration:none;font-size:.92rem;padding:6px 10px;border-radius:6px;white-space:nowrap}nav a:hover{color:#fff;background:rgba(255,255,255,.08)}nav a.on{color:#fff;background:rgba(255,255,255,.12)}nav a.navcta{color:#fff;border:1px solid rgba(255,255,255,.45);margin-left:6px}nav a.navcta:hover,nav a.navcta.on{background:#fff;color:#0b2540}.report{margin:22px 0 0;padding:14px 16px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:.95rem}.report a{font-weight:600}
+.hero{background:linear-gradient(180deg,var(--navy) 0%,var(--navy2) 100%);color:#fff;padding:44px 0 96px}
+.hero h1{font-size:2.3rem;line-height:1.15;letter-spacing:-.02em;margin:0 0 12px;max-width:760px}.hero p{color:rgba(255,255,255,.82);font-size:1.1rem;max-width:680px;margin:0}
+.hero + main{margin-top:-64px}
+main{padding:28px 0 56px}
+h1{font-size:1.9rem;line-height:1.2;letter-spacing:-.02em;margin:.1em 0 .4em}
+h2{font-size:1.3rem;line-height:1.3;letter-spacing:-.01em;margin:0 0 4px}h3{font-size:1.02rem;margin:0}
+.kicker{font-size:.75rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin-bottom:6px}
+.lead,.lede{font-size:1.12rem;color:var(--ink2);max-width:760px}
+.sub{color:var(--muted);font-size:.95rem;margin:0 0 18px;max-width:760px}
+.note{font-size:.86rem;color:var(--muted)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:26px 28px;margin:0 0 22px;box-shadow:0 1px 2px rgba(15,31,46,.04)}
+.panel > h2 + .sub{margin-top:2px}
+.split{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:32px;align-items:start}
+.facts-side{border-left:1px solid var(--line);padding-left:24px;display:flex;flex-direction:column;gap:18px}
+.facts-side .k{font-size:.82rem;color:var(--muted)}.facts-side .v{font-size:1.6rem;font-weight:650;letter-spacing:-.01em;line-height:1.2}.facts-side .d{font-size:.85rem;color:var(--ink2)}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:0 0 22px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:20px 22px;text-decoration:none;color:var(--ink);display:block;box-shadow:0 4px 14px rgba(11,37,64,.08);transition:border-color .15s}
+a.tile:hover{border-color:#a9c4e4;color:var(--ink)}
+.tile .lbl{font-size:.86rem;color:var(--muted);min-height:2.6em}.tile .big{font-size:2.2rem;font-weight:700;letter-spacing:-.02em;line-height:1.15;margin:6px 0 4px}.tile .sub{font-size:.82rem;color:var(--muted);margin:0}
+.rlist{list-style:none;margin:6px 0 0;padding:0}
+.rlist li{display:grid;grid-template-columns:28px minmax(0,1fr) 230px 120px;gap:16px;align-items:center;padding:14px 0;border-top:1px solid var(--line)}
+.rlist li:first-child{border-top:0}.rlist .n{font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
+.rlist .what a.c{font-weight:600;text-decoration:none;color:var(--ink)}.rlist .what a.c:hover{color:var(--link);text-decoration:underline}.rlist .what .f{font-size:.88rem;color:var(--muted)}.rlist .what .f a{color:var(--ink2)}
+.rlist .num{text-align:right}.rlist .num b{font-size:1.1rem;font-variant-numeric:tabular-nums;display:block}.rlist .num span{font-size:.8rem;color:var(--muted);display:block}
+.badges{display:flex;gap:6px;flex-wrap:wrap;margin:.2em 0 .6em}.badge{font-size:.74rem;font-weight:600;padding:2px 9px;border-radius:999px;border:1px solid var(--line);background:#f2f5f8;color:var(--ink2);white-space:nowrap;text-decoration:none}
+.badge.tri{color:#fff;background:var(--tri);border-color:var(--tri)}.badge.echo{color:#fff;background:var(--echo);border-color:var(--echo)}.badge.nrc{color:#fff;background:var(--nrc);border-color:var(--nrc)}
+form.filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:end;padding:18px;background:var(--card);border:1px solid var(--line);border-radius:var(--r)}
+form.filters label{display:flex;flex-direction:column;gap:4px;font-size:.78rem;font-weight:600;color:var(--muted)}
+form.filters select,form.filters input{font:inherit;font-size:.95rem;padding:8px 10px;border:1px solid #cfd8e1;border-radius:8px;background:#fff;color:var(--ink);width:100%}
+form.filters label.q{grid-column:span 3}form.filters button{font:inherit;font-weight:600;padding:9px 16px;border:0;border-radius:8px;background:var(--accent);color:#fff;cursor:pointer}form.filters button:hover{background:var(--accent-d)}
+ul.feed{list-style:none;padding:0;margin:8px 0}ul.feed li{padding:14px 0;border-bottom:1px solid var(--line)}ul.feed li:last-child{border-bottom:0}
+ul.feed a.h{font-weight:600;text-decoration:none;color:var(--ink)}ul.feed a.h:hover{color:var(--link);text-decoration:underline}ul.feed .meta{font-size:.84rem;color:var(--muted);margin-top:3px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.count{color:var(--muted);font-size:.9rem;margin:14px 0 0}.pager{display:flex;gap:18px;margin-top:12px;font-weight:600}
+.toggle{display:inline-flex;background:#e9eef3;border-radius:999px;padding:3px;margin:4px 0 14px}.toggle a{padding:6px 14px;border-radius:999px;text-decoration:none;font-size:.9rem;color:var(--ink2);font-weight:600}.toggle a.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+dl.facts{display:grid;grid-template-columns:max-content 1fr;gap:8px 24px;margin:0}dl.facts dt{color:var(--muted)}dl.facts dd{margin:0}
+table{border-collapse:collapse;width:100%;font-size:.93rem;margin:.4em 0}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-weight:600;font-size:.82rem;text-transform:uppercase;letter-spacing:.03em}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.box{border-left:3px solid #c9d6e3;padding:2px 0 2px 14px;margin:10px 0;color:var(--ink2)}
+.summary{font-size:1.08rem;color:var(--ink2)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}.grid a{display:block;padding:16px 18px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);text-decoration:none;font-weight:600;color:var(--ink)}.grid a:hover{border-color:#a9c4e4}
+.crumb{font-size:.85rem;color:var(--muted);margin-bottom:6px}.crumb a{color:var(--muted)}
+.more{font-weight:600;text-decoration:none}.more:hover{text-decoration:underline}
+.cta{display:flex;gap:18px;flex-wrap:wrap;margin-top:14px}
+footer{background:var(--navy);color:rgba(255,255,255,.72);font-size:.88rem;padding:34px 0 44px}footer a{color:#fff}footer .cols{display:grid;grid-template-columns:2fr 1fr;gap:32px}footer b{color:#fff;display:block;margin-bottom:6px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:16px}.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px}
+.card .who{font-size:.9rem;color:var(--muted);margin-bottom:6px}.card .big{font-size:1.5rem;font-weight:650}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:16px 0}
+.navt,.navbtn{display:none}
+.tw{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:.4em 0}.tw table{margin:0}
+@media (max-width:860px){.split{grid-template-columns:minmax(0,1fr)}.facts-side{border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:18px;flex-direction:row;flex-wrap:wrap;gap:18px 28px}
+ .tiles{gap:12px}.tile{padding:16px 16px}.tile .big{font-size:1.7rem}.rlist li{grid-template-columns:22px minmax(0,1fr) 120px}.rlist .sp{display:none}form.filters{grid-template-columns:1fr 1fr}form.filters label.q{grid-column:span 2}footer .cols{grid-template-columns:1fr}
+ header.top .wrap{justify-content:space-between}
+ .navbtn{display:inline-flex;align-items:center;gap:8px;color:#fff;font-size:.92rem;font-weight:600;padding:7px 12px;border:1px solid rgba(255,255,255,.45);border-radius:8px;cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent}
+ .navbtn i,.navbtn i:before,.navbtn i:after{display:block;width:16px;height:2px;background:#fff;border-radius:1px;position:relative;transition:transform .15s}.navbtn i:before,.navbtn i:after{content:"";position:absolute;left:0}.navbtn i:before{top:-5px}.navbtn i:after{top:5px}
+ .navt:checked + .navbtn i{background:transparent}.navt:checked + .navbtn i:before{transform:translateY(5px) rotate(45deg)}.navt:checked + .navbtn i:after{transform:translateY(-5px) rotate(-45deg)}
+ .navt:focus-visible + .navbtn{outline:2px solid #9dc8f7;outline-offset:2px}
+ nav{display:none;position:absolute;left:0;right:0;top:60px;background:var(--navy);flex-direction:column;align-items:stretch;gap:2px;padding:8px 16px 16px;box-shadow:0 10px 24px rgba(0,0,0,.25);overflow:visible}
+ .navt:checked ~ nav{display:flex}nav a{font-size:1rem;padding:12px 12px}nav a.navcta{margin:6px 0 0;text-align:center}}
+@media (max-width:600px){.wrap{padding:0 16px}.hero{padding:28px 0 80px}.hero h1{font-size:1.65rem}.hero p{font-size:1rem}.panel{padding:20px 16px;border-radius:8px}h1{font-size:1.5rem}h2{font-size:1.18rem}
+ .lead,.lede,.summary{font-size:1.02rem}
+ dl.facts{grid-template-columns:1fr;gap:0}dl.facts dt{margin-top:10px;font-size:.85rem}dl.facts dd{overflow-wrap:anywhere}
+ .rlist li{grid-template-columns:22px minmax(0,1fr);gap:4px 12px;align-items:start}.rlist .num{grid-column:2;text-align:left;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.rlist .num b,.rlist .num span{display:inline}
+ form.filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;padding:14px}form.filters label.q,form.filters button{grid-column:span 2}form.filters select,form.filters input{font-size:16px;padding:10px}form.filters button{padding:12px 16px}
+ .tiles{grid-template-columns:minmax(0,1fr)}.tile{padding:16px 18px}.tile .lbl{min-height:0}.tile .big{font-size:1.9rem}
+ .facts-side .v{font-size:1.35rem}
+ th,td{padding:8px 8px}table{font-size:.88rem}.tw td:first-child{white-space:nowrap}
+ .panel>ul.feed:first-child{margin-top:0}.panel>ul.feed:first-child li:first-child{padding-top:0}
+ form.contact input,form.contact select,form.contact textarea{font-size:16px}
+ .cards,.grid,.stats{grid-template-columns:minmax(0,1fr)}
+ main,footer{overflow-wrap:break-word}ul.feed a.h{overflow-wrap:anywhere}.badge{white-space:normal}
+ footer{padding:28px 0 36px}}
+@media (max-width:380px){.brand{font-size:.98rem}.navbtn{padding:9px 10px}.navbtn b{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
+`;
+
+const LOGO = `<svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="6" fill="#257de0"/><path d="M4 15c2.5-3 5-3 7.5 0s5 3 7.5 0 3-2 3-2" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M4 9.5c2.5-3 5-3 7.5 0s5 3 7.5 0" stroke="#9dc8f7" stroke-width="2" fill="none" stroke-linecap="round"/></svg>`;
+const NAV: [string, string][] = [["/", "Overview"], ["/dow-hahnville-1-4-dioxane", "Dow 1,4-dioxane"], ["/facilities", "Facilities"], ["/parishes", "Parishes"], ["/records", "All records"], ["/about", "About"], ["/contact", "Contact"]];
+
+const SITE_LD = [{ "@context": "https://schema.org", "@type": "WebSite", name: SITE, url: BASE + "/", description: "Public government records on chemical releases, spills and enforcement along the lower Mississippi River in Louisiana.", inLanguage: "en-US" },
+  { "@context": "https://schema.org", "@type": "Organization", name: SITE, url: BASE + "/", email: "contact@louisianariverwatch.com", contactPoint: { "@type": "ContactPoint", contactType: "corrections", email: "contact@louisianariverwatch.com", url: BASE + "/contact" } }];
+// Tables scroll sideways inside their own box on narrow screens instead of widening the page.
+const wrapTables = (h: string) => h.replace(/<table\b/g, `<div class="tw"><table`).replace(/<\/table>/g, "</table></div>");
+export function page(o: { title: string; description?: string; path: string; body: string; jsonld?: object | object[]; fullTitle?: boolean; hero?: string }) {
+  const robots = indexable(o.path) ? "index,follow,max-snippet:-1" : "noindex,nofollow";
+  const on = (h: string) => (h === "/" ? o.path === "/" : o.path === h || o.path.startsWith(h + "/"));
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(o.title)}${o.path === "/" || o.fullTitle ? "" : " | " + SITE}</title>
+<meta name="robots" content="${robots}">${o.description ? `<meta name="description" content="${esc(o.description)}">` : ""}
+<link rel="canonical" href="${esc(BASE + o.path)}">${GSV ? `<meta name="google-site-verification" content="${esc(GSV)}">` : ""}<meta name="theme-color" content="#0b2540">
+<link rel="icon" href="data:image/svg+xml,${encodeURIComponent(LOGO.replace('aria-hidden="true"', 'xmlns="http://www.w3.org/2000/svg"'))}">
+<meta property="og:title" content="${esc(o.title)}"><meta property="og:site_name" content="${SITE}"><meta property="og:type" content="${o.path === "/" ? "website" : "article"}"><meta property="og:url" content="${esc(BASE + o.path)}"><meta property="og:locale" content="en_US"><meta name="twitter:card" content="summary"><meta name="twitter:title" content="${esc(o.title)}">${o.description ? `<meta name="twitter:description" content="${esc(o.description)}">` : ""}${o.description ? `<meta property="og:description" content="${esc(o.description)}">` : ""}
+${[...(o.path === "/" ? [SITE_LD] : []), ...(Array.isArray(o.jsonld) ? o.jsonld : o.jsonld ? [o.jsonld] : [])].map(j => `<script type="application/ld+json">${JSON.stringify(j).replace(/</g, "\\u003c")}</script>`).join("")}
+<style>${CSS}${CHART_CSS}${CONTACT_CSS}</style></head><body>
+<header class="top"><div class="wrap"><a class="brand" href="/">${LOGO}<span>${SITE}</span></a>
+<input type="checkbox" id="navt" class="navt" aria-label="Show menu"><label for="navt" class="navbtn" aria-hidden="true"><i></i><b>Menu</b></label>
+<nav aria-label="Main">${NAV.map(([h, l]) => `<a href="${h}" class="${h === "/contact" ? "navcta" : ""}${on(h) ? " on" : ""}"${on(h) ? ' aria-current="page"' : ""}>${l}</a>`).join("")}</nav></div></header>
+${o.hero ? `<section class="hero"><div class="wrap">${o.hero}</div></section>` : ""}
+<main><div class="wrap">${wrapTables(/class="(panel|grid|tiles)/.test(o.body) ? o.body : `<article class="panel">${o.body}</article>`)}${o.path === "/contact" ? "" : `<p class="report">See an error or have a question about this page? <a href="/contact?page=${encodeURIComponent(o.path)}">Contact us</a>, or email <a href="mailto:contact@louisianariverwatch.com">contact@louisianariverwatch.com</a>.</p>`}</div></main>
+<footer><div class="wrap cols"><div><b>${SITE}</b>Public government records on chemical releases, spills and enforcement along the Mississippi River from Baton Rouge to the Gulf, shown as the sources list them. Every record links to its source. TRI figures are estimates reported by the facilities; NRC reports are initial caller reports and are not verified; an ECHO listing is an agency action, not a court finding. Information is provided as is and may contain errors; check the linked source before relying on it. Appearing on this site does not mean any company or person did anything wrong.</div>
+<div><b>Sources</b>EPA Toxics Release Inventory · EPA ECHO · National Response Center<br><a href="/about">How this site works</a><br><a href="/contact">Report an error</a></div></div></footer>${CHART_JS}
+</body></html>`;
+}
+
+const badges = (kind: string, parish: string | null, extra: string[] = []) =>
+  `<div class="badges"><span class="badge ${kind}">${SOURCE_LABEL[kind]}</span><span class="badge">${esc(RECORD_TYPE[kind])}</span>${parish ? `<a class="badge" href="/parishes/${parishSlug(parish)}">${esc(PARISH_LABEL(parish))}</a>` : ""}${extra.map(e => `<span class="badge">${esc(e)}</span>`).join("")}</div>`;
+
+// ---------- feed ----------
+export function feedList(rows: FeedRow[]) {
+  if (!rows.length) return `<p>No records match these filters.</p>`;
+  return `<ul class="feed">${rows.map(r => `<li><a class="h" href="${esc(feedPath(r))}">${esc(headline(r))}</a>
+    <div class="meta"><span class="badge ${r.kind}">${SOURCE_LABEL[r.kind]}</span> ${r.kind === "tri" ? `Reporting year ${esc(r.e)}` : fmtDate(r.d)} · ${esc(PARISH_LABEL(r.parish))}${r.kind === "tri" ? " · facility-reported" : r.kind === "nrc" ? " · unverified caller report" : ""}${r.kind === "echo" && r.c === "formal" && r.e ? ` · Penalty listed: ${fmtMoney(r.e)}` : ""}</div></li>`).join("")}</ul>`;
+}
+
+export function notableToggle(f: Filters, basePath: string) {
+  const u = new URLSearchParams(); if (f.source) u.set("source", f.source); if (f.parish && basePath === "/records") u.set("parish", parishSlug(f.parish));
+  if (f.year) u.set("year", String(f.year)); if (f.water) u.set("water", f.water); if (f.q) u.set("q", f.q);
+  const all = u.toString(); u.set("notable", "1"); const nb = u.toString();
+  return `<div class="toggle"><a href="${esc(basePath + "?" + nb)}" class="${f.notable ? "on" : ""}">Above size thresholds</a><a href="${esc(basePath + (all ? "?" + all : ""))}" class="${f.notable ? "" : "on"}">Everything</a></div>`;
+}
+export function filtersForm(f: Filters, parishes: string[], bodies: { name: string; n: number }[], action = "/records") {
+  const opt = (v: string, label: string, cur: string | undefined) => `<option value="${esc(v)}"${cur === v ? " selected" : ""}>${esc(label)}</option>`;
+  const yearNow = new Date().getUTCFullYear();
+  const years = Array.from({ length: yearNow - 2019 }, (_, i) => String(yearNow - i));
+  return `<form class="filters" method="get" action="${esc(action)}">
+  <label>Source<select name="source">${opt("", "All sources", f.source || "")}${opt("tri", "EPA TRI (annual releases)", f.source)}${opt("echo", "EPA ECHO (enforcement)", f.source)}${opt("nrc", "NRC (spill reports)", f.source)}</select></label>
+  ${action === "/records" ? `<label>Parish<select name="parish">${opt("", "All river parishes", f.parish || "")}${parishes.map(p => opt(parishSlug(p), PARISH_LABEL(p), f.parish ? parishSlug(f.parish) : "")).join("")}</select></label>` : ""}
+  <label>Year<select name="year">${opt("", "All years", f.year ? "" : "")}${years.map(y => opt(y, y, f.year ? String(f.year) : "")).join("")}</select></label>
+  <label>Water<select name="water">${opt("", "All records", f.water || "")}${opt("any", "Released to / reached water", f.water)}${bodies.map(b => opt(b.name, softCase(b.name) + " (NRC)", f.water)).join("")}</select></label>
+  <label class="q">Facility, chemical or place<input type="search" name="q" value="${esc(f.q || "")}" placeholder="e.g. Union Carbide, benzene"></label>
+  ${f.notable ? `<input type="hidden" name="notable" value="1">` : ""}<button type="submit">Show records</button></form>
+  <p class="note">"Released to / reached water" shows TRI forms with a reported water release and NRC reports where the caller said material reached water. Named bodies of water come from NRC reports only.</p>`;
+}
+
+export function pager(f: Filters, total: number, basePath: string) {
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const qs = (pg: number) => {
+    const u = new URLSearchParams();
+    if (f.source) u.set("source", f.source); if (f.parish && basePath === "/records") u.set("parish", parishSlug(f.parish)); if (f.year) u.set("year", String(f.year));
+    if (f.water) u.set("water", f.water); if (f.notable) u.set("notable", "1"); if (f.q) u.set("q", f.q); if (pg > 1) u.set("page", String(pg));
+    const s = u.toString(); return basePath + (s ? "?" + s : "");
+  };
+  return `<p class="count">${total.toLocaleString("en-US")} records · page ${f.page} of ${pages}</p><div class="pager">
+    ${f.page > 1 ? `<a href="${esc(qs(f.page - 1))}">← Newer</a>` : ""}${f.page < pages ? `<a href="${esc(qs(f.page + 1))}">Older →</a>` : ""}</div>`;
+}
+
+// ---------- record pages ----------
+const qty = (n: any, u: string | null) => (n === null || n === undefined ? "not reported" : `${fmtNum(n)} ${unitWord(u, Number(n))}`);
+const facts = (rows: [string, string][]) => `<dl class="facts">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("")}</dl>`;
+const sources = (items: { href: string; label: string; note?: string }[]) =>
+  `<ul>${items.map(i => `<li><a href="${esc(i.href)}" rel="nofollow">${esc(i.label)}</a>${i.note ? ` <span class="note">${esc(i.note)}</span>` : ""}</li>`).join("")}</ul>`;
+const ld = (headline: string, date: string, desc: string, url: string) => ({ "@context": "https://schema.org", "@type": "Dataset", name: headline, description: desc, datePublished: date || undefined, url: BASE + url, isAccessibleForFree: true, creator: { "@type": "Organization", name: SITE } });
+
+export function triPage(d: any, path: string) {
+  const r = d.r; const u = r.unit; const fac = softCase(r.facility_name);
+  const air = r.fugitive_air === null && r.stack_air === null ? null : (Number(r.fugitive_air) || 0) + (Number(r.stack_air) || 0);
+  const h = headline({ kind: "tri", rid: r.doc_ctrl_num, d: null, parish: r.parish, subject: r.facility_name, a: r.chemical, b: r.onsite_total === null ? null : String(r.onsite_total), c: u, e: String(r.year), waterbody: null });
+  const where = [softCase(r.city), r.parish ? PARISH_LABEL(r.parish) : null].filter(Boolean).join(", ");
+  const summary = `${esc(fac)}${where ? ` (${esc(where)})` : ""} reported to the EPA Toxics Release Inventory that it released ${fmtNum(r.onsite_total)} ${unitWord(u, Number(r.onsite_total))} of ${esc(r.chemical)} on site in ${r.year}. `
+    + `Of that, the facility reported ${fmtNum(air)} ${unitWord(u, air)} to air and ${fmtNum(r.water)} ${unitWord(u, Number(r.water))} to water. `
+    + `TRI figures are estimates filed and certified by the facility, not measured by EPA.`;
+  const flags = [r.carcinogen ? "TRI carcinogen flag: yes" : null, r.pbt ? "TRI PBT flag: yes" : null, r.pfas ? "TRI PFAS flag: yes" : null].filter(Boolean) as string[];
+  const hist = d.history as any[]; const lo = Number(d.range?.lo), hi = Number(d.range?.hi);
+  const byYear = new Map(hist.map(x => [Number(x.year), x]));
+  const histRows = [] as string[];
+  for (let y = hi; y >= lo; y--) { const x = byYear.get(y);
+    histRows.push(x ? `<tr><td>${y}${y === r.year ? " (this report)" : ""}</td><td class="n">${fmtNum((Number(x.fugitive_air) || 0) + (Number(x.stack_air) || 0))}</td><td class="n">${fmtNum(x.water)}</td><td class="n">${fmtNum(x.onsite_total)}</td><td>${esc(x.docs)}</td></tr>`
+      : `<tr><td>${y}</td><td colspan="4" class="note">No form for this chemical from this facility in the TRI data files loaded here</td></tr>`); }
+  const body = `${badges("tri", r.parish, flags)}<h1>${esc(h)}</h1><p class="summary">${summary}</p>
+  <h2>Key facts</h2>${facts([
+    ["Facility", esc(fac) + (r.parent_co ? ` <span class="note">(parent company listed: ${esc(softCase(r.parent_co))})</span>` : "")],
+    ["Location", esc(where || "not listed")], ["Chemical", `${esc(r.chemical)}${r.cas ? ` <span class="note">CAS ${esc(r.cas)}</span>` : ""}`], ["Reporting year", String(r.year)],
+    ["Fugitive air", qty(r.fugitive_air, u)], ["Stack air", qty(r.stack_air, u)], ["Water", qty(r.water, u)],
+    ["Underground injection", qty(r.underground, u)], ["Total on-site release", qty(r.onsite_total, u)], ["Off-site transfers", qty(r.offsite_total, u)],
+    ["Industry sector", esc(r.industry_sector || "not listed")], ["Form type", esc(r.form_type || "not listed")], ["TRI document control number", esc(r.doc_ctrl_num)], ["TRI facility ID", esc(r.trifd)],
+  ])}
+  ${flags.length ? `<p class="note">These flags are fields in EPA's TRI data for this chemical, shown as EPA publishes them. They describe the chemical's classification in TRI, not the effect of this release. See <a href="https://www.epa.gov/toxics-release-inventory-tri-program/tri-basic-data-files-guide" rel="nofollow">EPA's TRI Basic Data Files guide</a>.</p>` : ""}
+  <h2>This facility's reports for ${esc(r.chemical)}, by year</h2>
+  <table><thead><tr><th>Year</th><th class="n">Air (${unitWord(u)})</th><th class="n">Water</th><th class="n">Total on-site</th><th>Document control no.</th></tr></thead><tbody>${histRows.join("")}</tbody></table>
+  <p class="note">Method: figures from each TRI form this facility filed for this chemical, as published in EPA's TRI Basic Data Files for Louisiana (${lo}–${hi}). Air is fugitive plus stack air. Facility-reported estimates; changes between years can reflect production, estimation method or reporting.</p>
+  <h2>Source documents</h2>${sources([
+    { href: `https://data.epa.gov/efservice/tri_reporting_form/doc_ctrl_num/${encodeURIComponent(r.doc_ctrl_num)}/JSON`, label: `EPA Envirofacts: TRI reporting form ${r.doc_ctrl_num}`, note: `(reporting year ${r.year})` },
+    { href: `https://data.epa.gov/efservice/tri_release_qty/doc_ctrl_num/${encodeURIComponent(r.doc_ctrl_num)}/JSON`, label: `EPA Envirofacts: release quantities for form ${r.doc_ctrl_num}` },
+    { href: `https://data.epa.gov/efservice/downloads/tri/mv_tri_basic_download/${r.year}_LA/csv`, label: `EPA TRI Basic Data File, Louisiana, ${r.year} (CSV)` },
+    ...(r.frs_id ? [{ href: `https://echo.epa.gov/detailed-facility-report?fid=${encodeURIComponent(r.frs_id)}`, label: `EPA ECHO Detailed Facility Report (FRS ID ${r.frs_id})` }] : []),
+  ])}
+  ${d.echo.length ? `<h2>Enforcement listings for this facility in EPA ECHO</h2><ul>${d.echo.map((a: any) => `<li><a href="${esc(recordPath("echo", a.id, [softCase(a.name), a.action_type, isoDate(a.action_date)]))}">${esc(fmtDate(a.action_date))}: ${esc(softCase(a.action_type) || echoKindWord(a.kind))} (${esc(a.statute || "")})</a>${a.kind === "formal" ? ` <span class="note">penalty listed: ${fmtMoney(a.penalty)}</span>` : ""}</li>`).join("")}</ul>` : ""}
+  ${d.sameYear.length ? `<h2>Other chemicals this facility reported for ${r.year}</h2><ul>${d.sameYear.map((x: any) => `<li><a href="${esc(recordPath("tri", x.doc_ctrl_num, [fac, x.chemical, String(r.year)]))}">${esc(x.chemical)}</a> <span class="note">${fmtNum(x.onsite_total)} ${unitWord(x.unit)} on site</span></li>`).join("")}</ul>` : ""}
+  <h2>What this record does not show</h2><div class="box"><p>TRI reports cover releases the facility estimated and reported for the year. They are not monitoring results and do not show concentrations in air, water or drinking water. The newest TRI reporting year loaded on this site is ${hi}; EPA publishes each year's TRI data the following year.</p></div>`;
+  return page({ title: h, description: summary.replace(/<[^>]+>/g, "").slice(0, 300), path, body, jsonld: ld(h, `${r.year}-12-31`, summary.replace(/<[^>]+>/g, ""), path) });
+}
+
+export function echoPage(d: any, path: string) {
+  const r = d.r; const fac = softCase(r.name);
+  const fr: FeedRow = { kind: "echo", rid: r.id, d: r.action_date, parish: r.parish, subject: r.name, a: r.action_type, b: r.statute, c: r.kind, e: r.penalty, waterbody: null };
+  const h = headline(fr);
+  const where = [softCase(r.street), softCase(r.city), r.parish ? PARISH_LABEL(r.parish) : null].filter(Boolean).join(", ");
+  const summary = `EPA's Enforcement and Compliance History Online (ECHO) database lists a ${echoKindWord(r.kind)}${r.action_type ? `, "${esc(r.action_type)}",` : ""} under the ${esc(statuteName(r.statute))} for ${esc(fac)}, dated ${fmtDate(r.action_date)}. `
+    + `ECHO lists the lead agency as ${esc(r.lead_agency || "not listed")}.` + (r.kind === "formal" ? ` Penalty amount listed in ECHO: ${fmtMoney(r.penalty)}.` : "");
+  const body = `${badges("echo", r.parish, [r.kind === "formal" ? "Formal action" : "Notice"])}<h1>${esc(h)}</h1><p class="summary">${summary}</p>
+  <h2>Key facts</h2>${facts([
+    ["Facility", esc(fac)], ["Address", esc(where || "not listed")], ["Record type in ECHO", r.kind === "formal" ? "Formal enforcement action" : "Notice (informal action)"],
+    ["Action type (as listed)", esc(r.action_type || "not listed")], ["Statute", esc(statuteName(r.statute))], ["Lead agency (as listed)", esc(r.lead_agency || "not listed")],
+    ["Date", fmtDate(r.action_date)], ...(r.kind === "formal" ? [["Penalty (as listed)", fmtMoney(r.penalty)] as [string, string]] : []),
+    ["Enforcement identifier", esc(r.enf_identifier || "not listed")], ["ECHO / FRS registry ID", esc(r.registry_id)], ["Programs at this facility", esc(r.programs || "not listed")],
+  ])}
+  <h2>Source documents</h2>${sources([
+    { href: `https://echo.epa.gov/detailed-facility-report?fid=${encodeURIComponent(r.registry_id)}`, label: `EPA ECHO Detailed Facility Report, registry ID ${r.registry_id}`, note: "(enforcement and compliance section)" },
+    { href: `https://echodata.epa.gov/echo/dfr_rest_services.get_dfr?output=JSON&p_id=${encodeURIComponent(r.registry_id)}`, label: "EPA ECHO data service record (JSON)" },
+    { href: "https://edms.deq.louisiana.gov/", label: "LDEQ Electronic Document Management System (search by facility for state documents)" },
+  ])}
+  ${d.others.length ? `<h2>Other ECHO records for this facility</h2><ul>${d.others.map((a: any) => `<li><a href="${esc(recordPath("echo", a.id, [fac, a.action_type, isoDate(a.action_date)]))}">${esc(fmtDate(a.action_date))}: ${esc(softCase(a.action_type) || echoKindWord(a.kind))} (${esc(a.statute || "")})</a>${a.kind === "formal" ? ` <span class="note">penalty listed: ${fmtMoney(a.penalty)}</span>` : ""}</li>`).join("")}</ul>` : ""}
+  ${d.tri.length ? `<h2>TRI reports from this facility</h2><ul>${d.tri.map((x: any) => `<li><a href="${esc(recordPath("tri", x.doc_ctrl_num, [fac, x.chemical, String(x.year)]))}">${x.year}: ${esc(x.chemical)}</a> <span class="note">${fmtNum(x.onsite_total)} ${unitWord(x.unit)} on site (facility-reported)</span></li>`).join("")}</ul>` : ""}
+  <h2>What this record does not show</h2><div class="box"><p>ECHO lists the date, statute, agency, action type and any penalty. It does not include the enforcement document or say what the action was about. For state-led actions the document is generally filed in LDEQ's document system under the facility. An ECHO listing records an agency enforcement step; it is not by itself a finding that a law was violated, and the facility may have contested or resolved it. Legal status is only what the action type and the underlying document state.</p></div>`;
+  return page({ title: h, description: summary.replace(/<[^>]+>/g, "").slice(0, 300), path, body, jsonld: ld(h, isoDate(r.action_date), summary.replace(/<[^>]+>/g, ""), path) });
+}
+
+export function nrcPage(d: any, path: string) {
+  const r = d.r; const mats = d.materials as any[];
+  const fr: FeedRow = { kind: "nrc", rid: r.seqnos, d: r.incident_at, parish: r.parish, subject: r.nearest_city, a: r.incident_type, b: mats.map(m => m.material).filter(Boolean).join("; ") || null, c: r.incident_cause, e: null, waterbody: r.waterbody };
+  const h = headline(fr);
+  const place = [softCase(r.nearest_city), r.parish ? PARISH_LABEL(r.parish) : null].filter(Boolean).join(", ");
+  const summary = `The National Response Center received report ${esc(r.seqnos)} of an incident on ${fmtDate(r.incident_at)}${place ? ` near ${esc(place)}` : ""}. `
+    + `The NRC lists the incident type as "${esc(r.incident_type || "not listed")}" and the cause given by the caller as "${esc(r.incident_cause || "not listed")}". `
+    + `NRC reports are initial reports from callers. The NRC does not verify them.`;
+  const body = `${badges("nrc", r.parish, r.waterbody ? [softCase(r.waterbody)] : [])}<h1>${esc(h)}</h1><p class="summary">${summary}</p>
+  <h2>Key facts</h2>${facts([
+    ["NRC report number", esc(r.seqnos)], ["Incident date", fmtDate(r.incident_at)], ["Nearest city (as reported)", esc(softCase(r.nearest_city) || "not listed")],
+    ["Parish", esc(r.parish ? PARISH_LABEL(r.parish) : `not identified (reported as "${r.raw_county || ""}")`)], ["Body of water (as reported)", esc(r.waterbody ? softCase(r.waterbody) : "not listed")],
+    ["Incident type (NRC category)", esc(r.incident_type || "not listed")], ["Cause (as reported)", esc(r.incident_cause || "not listed")],
+  ])}
+  <h2>Materials reported</h2>${mats.length ? `<table><thead><tr><th>Material</th><th class="n">Amount</th><th>Reached water?</th><th class="n">Amount in water</th></tr></thead><tbody>${mats.map(m =>
+    `<tr><td>${esc(softCase(m.material))}</td><td class="n">${m.amount === null ? "not reported" : `${fmtNum(m.amount)} ${esc((m.unit || "").toLowerCase())}`}</td><td>${esc(m.reached_water || "not reported")}</td><td class="n">${m.amount_in_water === null ? "not reported" : `${fmtNum(m.amount_in_water)} ${esc((m.unit_in_water || "").toLowerCase())}`}</td></tr>`).join("")}</tbody></table>
+    <p class="note">Amounts are the caller's initial figures. An amount of 0 or "unknown" is how the report lists it.</p>` : `<p>No material is listed on this report.</p>`}
+  <h2>Source documents</h2>${sources([
+    { href: `https://nrc.uscg.mil/FOIAFiles/CY${String(r.report_year).slice(2)}.xlsx`, label: `National Response Center, ${r.report_year} incident data (spreadsheet)`, note: `(report number ${r.seqnos}, sheets INCIDENT_COMMONS and MATERIAL_INVOLVED)` },
+    { href: "https://nrc.uscg.mil/", label: "National Response Center" },
+  ])}
+  <h2>What this record does not show</h2><div class="box"><p>This is the report as first received. It does not show whether the release was confirmed, its final size, or any agency follow-up. The caller's free-text description is not shown on this site because it can include personal information; it is in the NRC spreadsheet linked above.</p></div>`;
+  return page({ title: h, description: summary.replace(/<[^>]+>/g, "").slice(0, 300), path, body, jsonld: ld(h, isoDate(r.incident_at), summary.replace(/<[^>]+>/g, ""), path) });
+}

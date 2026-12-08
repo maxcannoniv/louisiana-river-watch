@@ -1,6 +1,6 @@
 # Louisiana River Watch
 
-Public-records collector (and, later, the site) for louisianariverwatch.org.
+Public-records collector and website for louisianariverwatch.com.
 
 ## Collector
 `src/collector.ts` runs on Bun and loads government records into Postgres (`DATABASE_URL`). Every load is an idempotent upsert, so it can run on a schedule.
@@ -29,3 +29,16 @@ Records are stored as the source states them. Labels such as "company-reported" 
 
 ## Local check
 `DATABASE_URL=postgres://... bun run smoke`
+
+## Site
+`src/site/server.ts` is the website: a Bun server that reads the collector's Postgres (read-only) and renders plain HTML. Run with `DATABASE_URL=... bun run site`.
+
+- `/` feed of records across sources, newest first, with filters for source, parish, year, water and a text search.
+- `/records/{tri|echo|nrc}/{id}-{slug}` one page per record: headline, summary built only from the record's fields, key facts, source links, related records, and what the record does not show.
+- `/parishes/{slug}` per-parish yearly counts and that parish's feed. `/about` explains sources and labels.
+- Search engines are blocked (`noindex`, `robots.txt` disallow) unless `INDEXING=on`. Then `/sitemap.xml` is served too. `SITE_URL` sets canonical URLs.
+- Topic pages (`src/site/topics.ts`): `/dow-hahnville-1-4-dioxane` (Union Carbide St. Charles Operations 1,4-dioxane records, hand-checked figures and a dated timeline) and `/1-4-dioxane-louisiana-river-parishes` (all 1,4-dioxane TRI reporters in scope, computed from the database).
+- `INDEXING=topics` makes only the topic pages and the 2024 Union Carbide 1,4-dioxane TRI record indexable (robots.txt allows just those, sitemap lists just those); everything else stays noindex. `INDEXNOW_KEY` serves the IndexNow key file; `bun src/site/indexnow.ts` pings Bing/IndexNow for the topic pages.
+- NRC free-text descriptions are never shown (they can hold personal names).
+
+Local check with sample data: run the smoke test, then `psql -f test/site-seed.sql`, then `bun run site`.
