@@ -1,7 +1,7 @@
 // Big-picture pages: home, companies, facility, parish overview. Every figure is computed from the stored records,
 // with the method stated beside it. Words stay neutral: "reported", "listed", never judgment.
 import * as db from "./db.ts";
-import { page, feedList, recordPath, SITE, TRI_CONTEXT, type Loaded } from "./render.ts";
+import { page, feedList, recordPath, SITE, TRI_CONTEXT, clip, type Loaded } from "./render.ts";
 import { columns, spark, meter, type Pt } from "./charts.ts";
 import { riverMap, type MapPt } from "./map.ts";
 import { recordPath as recPath } from "./render.ts";
@@ -176,6 +176,13 @@ function inspPanel(rows: any[], frs: string) {
     : `<p>No inspections are listed in ECHO for this facility's FRS ID in the period loaded here.</p>`;
   return panel({ kicker: "EPA ECHO", title: "Inspections listed", sub: `Inspections and evaluations EPA or LDEQ recorded for this facility (FRS ID ${esc(frs)}) since December 2021, newest first. A listing records that an inspection took place; it does not say what it found. ${term("inspection", "What this means")}.`, body: body + `<p class="note">Source: EPA ECHO data downloads (ICIS-Air, ICIS-NPDES and RCRAInfo).</p>` });
 }
+function ldeqPanel(d: { ais: any[]; docs: any[]; total: number }) {
+  if (!d.ais.length) return "";
+  const aiList = d.ais.map((a: any) => `${esc(softCase(a.name) || "LDEQ site")} (Agency Interest ${esc(String(a.ai))}, shares permit ID ${esc(a.ids)})`).join("; ");
+  const body = d.docs.length ? `<table><thead><tr><th>Date</th><th>Type (as listed)</th><th>Description (as listed by LDEQ)</th><th>Document</th></tr></thead><tbody>${d.docs.map((r: any) => `<tr><td>${fmtDate(r.document_date)}</td><td>${esc([r.document_type, r.document_subtype].filter(Boolean).join(": "))}</td><td>${esc(r.description || "not listed")}</td><td><a href="${esc(r.url)}" rel="nofollow">LDEQ ${esc(String(r.id))}</a>${r.pages ? ` <span class="note">(${r.pages} p.)</span>` : ""}</td></tr>`).join("")}</tbody></table>${d.total > d.docs.length ? `<p class="note">Showing the ${d.docs.length} most recent of ${fmtNum(d.total)} listings. Search LDEQ's document system by Agency Interest number for the rest.</p>` : ""}`
+    : `<p>LDEQ's document system lists no public documents for these sites in the period loaded here.</p>`;
+  return panel({ kicker: "LDEQ document system (EDMS)", title: "Documents LDEQ lists for this facility", sub: `Public documents in the Louisiana Department of Environmental Quality's Electronic Document Management System for ${aiList}, newest first, since December 2021. Dates, types and descriptions are shown as LDEQ lists them. Louisiana River Watch has not read each document; a listing shows that a document exists, not what it concludes. The site is matched to this facility by a shared permit ID.`, body });
+}
 function dmrPanel(d: { ex: any[]; permits: any[] }) {
   if (!d.permits.length) return "";
   const vals = d.permits.reduce((s, p) => s + Number(p.vals || 0), 0), n = d.permits.reduce((s, p) => s + Number(p.ex || 0), 0);
@@ -220,7 +227,7 @@ export async function home() {
   ${panel({ kicker: `Toxics Release Inventory · ${hi}`, title: "Reported increases in releases to water", sub: `Facility and chemical pairs with the biggest rise in pounds reported released to water from ${hi - 1} to ${hi}, as the facilities reported them to EPA. Changes from year to year can reflect changes in a facility's production, estimation method or reporting, not only in releases. The small chart shows ${lo}–${hi}; a flat gray mark means no form that year.`, body: increaseList(incW, "water", lo) })}
   ${panel({ kicker: `Toxics Release Inventory · ${hi}`, title: "Reported increases in releases to air", sub: `Same method, for reported fugitive and stack air releases. Changes from year to year can reflect changes in a facility's production, estimation method or reporting, not only in releases.`, body: increaseList(incA, "air", lo) + `<div class="cta"><a class="more" href="/facilities">Facility directory →</a></div>` })}
   ${panel({ kicker: "Latest", title: "Recent records above size thresholds", sub: `Reported TRI increases of at least 1,000 lb to water or 10,000 lb to air, listed penalties of $10,000 or more, and NRC reports where the caller said 100+ gallons reached water. <a href="/about#size">How the thresholds work</a>.`, body: feedList(notable.rows) + `<div class="cta"><a class="more" href="/records?notable=1">All records above the thresholds →</a><a class="more" href="/records">Every record →</a></div>` })}`;
-  return page({ title: `${SITE}: chemical release, incident and enforcement records on the lower Mississippi`, path: "/", hero, body,
+  return page({ title: `${SITE}: chemical release, incident and enforcement records on the lower Mississippi`, shortTitle: `${SITE}: river parish environmental records`, path: "/", hero, body,
     description: "Charts and records of chemical release reports, incident reports and enforcement listings from EPA and the National Response Center for the Louisiana river parishes from Baton Rouge to the Gulf." });
 }
 
@@ -235,7 +242,7 @@ export async function facilities(_u: URL) {
   <p class="note">${list.length} facilities in the river parishes that filed EPA Toxics Release Inventory forms in the years loaded on this site, in alphabetical order.</p>
   <table><thead><tr><th>Facility</th><th>Parish</th><th class="n">TRI reporting years</th><th class="n">Forms</th></tr></thead><tbody>
   ${list.map((r: any) => `<tr><td><a href="${esc(facilityPath(r.trifd, r.facility_name))}">${esc(softCase(r.facility_name))}</a>${r.parent_co ? `<div class="note">Parent company listed: ${esc(softCase(r.parent_co))}</div>` : ""}</td><td>${esc(PARISH_LABEL(r.parish).replace(" Parish", ""))}</td><td class="n">${r.first_year === r.last_year ? r.first_year : `${r.first_year}–${r.last_year}`}</td><td class="n">${fmtNum(r.forms)}</td></tr>`).join("")}</tbody></table></section>`;
-  return page({ title: "Facilities: reported chemical release data, Louisiana river parishes", path: "/facilities", body, description: "Directory of facilities along the lower Mississippi in Louisiana that filed EPA Toxics Release Inventory reports, with links to each facility's records." });
+  return page({ title: "Facilities: reported chemical release data, Louisiana river parishes", shortTitle: "Facilities: chemical release records, river parishes", path: "/facilities", body, description: "Directory of facilities along the lower Mississippi in Louisiana that filed EPA Toxics Release Inventory reports, with links to each facility's records." });
 }
 
 export async function facilityPage(trifd: string, reqPath: string, loaded?: Loaded): Promise<{ redirect?: string; html?: string } | null> {
@@ -243,6 +250,7 @@ export async function facilityPage(trifd: string, reqPath: string, loaded?: Load
   const fm = await db.facilityMeasures(trifd, d.info.frs_id || null);
   const insp = d.info.frs_id ? await db.facilityInspections(d.info.frs_id) : [];
   const dmr = d.info.frs_id ? await db.facilityDmr(d.info.frs_id) : { ex: [], permits: [] };
+  const ldeq = d.info.frs_id ? await db.facilityLdeqDocs(d.info.frs_id) : { ais: [], docs: [], total: 0 };
   const i = d.info; const path = facilityPath(trifd, i.facility_name);
   if (path !== reqPath) return { redirect: path };
   const lo = Number(d.range.lo), hi = Number(d.range.hi);
@@ -262,9 +270,9 @@ export async function facilityPage(trifd: string, reqPath: string, loaded?: Load
   ${panel({ kicker: "By chemical", title: "Chemicals this facility reported", sub: `Largest first, by air and water releases over ${lo}–${hi}. The small chart shows each year; a flat gray mark means no form that year.`, body: `<ol class="rlist">${chemRows}</ol>${chems.length > 12 ? `<details class="tv"><summary>All ${chems.length} chemicals</summary><ul>${chems.slice(12).map(c => { const l = (c.hist as any[]).at(-1); return `<li><a href="${esc(recordPath("tri", l.doc, [softCase(i.facility_name), c.chemical, String(l.year)]))}">${esc(c.chemical)}</a></li>`; }).join("")}</ul></details>` : ""}` })}
   ${panel({ kicker: "EPA ECHO", title: "Enforcement listings in EPA ECHO", sub: `ECHO lists dates, laws, agencies and penalties, not the documents themselves. A listing records an agency action; it is not by itself a finding that a law was violated.${i.frs_id ? ` <a href="https://echo.epa.gov/detailed-facility-report?fid=${esc(i.frs_id)}" rel="nofollow">Open the ECHO facility report</a>.` : ""}`,
     body: echo.length ? `<table><thead><tr><th>Date</th><th>Action (as listed)</th><th>Law</th><th>Agency</th><th class="n">Penalty</th></tr></thead><tbody>${echo.map(a => `<tr><td>${fmtDate(a.action_date)}</td><td><a href="${esc(recordPath("echo", a.id, [softCase(a.name), a.action_type, isoDate(a.action_date)]))}">${esc(softCase(a.action_type) || (a.kind === "formal" ? "Formal action" : "Notice"))}</a></td><td>${esc(a.statute || "")}</td><td>${esc(a.lead_agency || "")}</td><td class="n">${a.kind === "formal" ? (Number(a.penalty) > 0 ? fmtMoney(a.penalty) : "none listed") : ""}</td></tr>`).join("")}</tbody></table>` : `<p>No ECHO enforcement records are linked to this facility's TRI ID on this site.</p>` })}
-  ${i.frs_id ? inspPanel(insp as any[], i.frs_id) + dmrPanel(dmr as any) : ""}
+  ${i.frs_id ? inspPanel(insp as any[], i.frs_id) + dmrPanel(dmr as any) + ldeqPanel(ldeq as any) : ""}
   <section class="panel">${TRI_CONTEXT}<p class="note">Sources: EPA Toxics Release Inventory Basic Data Files for Louisiana (reporting years ${lo}–${hi})${loaded?.tri ? `, last loaded on this site ${fmtDate(loaded.tri)}` : ""}; EPA ECHO${loaded?.echo ? `, last loaded ${fmtDate(loaded.echo)}` : ""}. <a href="/about#interpret">How to interpret this information</a>.</p></section>`;
-  return { html: page({ title: `${softCase(i.facility_name)}: reported releases and enforcement`, path, body, description: `Chemical releases ${softCase(i.facility_name)} reported to EPA by year and chemical, and its enforcement listings, from government sources.` }) };
+  return { html: page({ title: `${softCase(i.facility_name)}: reported releases and enforcement`, shortTitle: clip(softCase(i.facility_name), 30) + ": releases and enforcement", path, body, description: `Chemical releases ${softCase(i.facility_name)} reported to EPA by year and chemical, and its enforcement listings, from government sources.` }) };
 }
 
 // ---------- parish ----------
