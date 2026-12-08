@@ -1,6 +1,6 @@
 # Louisiana River Watch
 
-Public-records collector and website for louisianariverwatch.org.
+Public-records collector and website for louisianariverwatch.com.
 
 ## Collector
 `src/collector.ts` runs on Bun and loads government records into Postgres (`DATABASE_URL`). Every load is an idempotent upsert, so it can run on a schedule.

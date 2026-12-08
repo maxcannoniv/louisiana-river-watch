@@ -2,11 +2,12 @@
 // Env: PORT, DATABASE_URL, SITE_URL, INDEXING=on|topics (only after Max approves public indexing; default noindex), INDEXNOW_KEY.
 import { sql } from "bun";
 import * as db from "./db.ts";
-import { page, feedList, filtersForm, pager, triPage, echoPage, nrcPage, recordPath, INDEXING, INDEX_TOPICS, TOPIC_PATHS, indexable, SITE, SOURCE_LABEL } from "./render.ts";
+import { page, feedList, filtersForm, notableToggle, pager, triPage, echoPage, nrcPage, recordPath, INDEXING, INDEX_TOPICS, TOPIC_PATHS, indexable, SITE, SOURCE_LABEL } from "./render.ts";
+import * as bp from "./bigpicture.ts";
 import { dowPage, regionPage, DOW_PATH, REGION_PATH } from "./topics.ts";
 import { esc, PARISH_LABEL, parishSlug, slugParish, fmtNum, fmtMoney, fmtDate, softCase, isoDate } from "./format.ts";
 
-const BASE = (Bun.env.SITE_URL || "https://louisianariverwatch.org").replace(/\/$/, "");
+const BASE = (Bun.env.SITE_URL || "https://louisianariverwatch.com").replace(/\/$/, "");
 let parishCache: { at: number; list: string[]; bodies: { name: string; n: number }[] } | null = null;
 async function lookups() {
   if (!parishCache || Date.now() - parishCache.at > 3600_000) parishCache = { at: Date.now(), list: await db.scopeParishes(), bodies: await db.waterbodies() };
@@ -19,7 +20,7 @@ function readFilters(u: URL, parishes: string[]): db.Filters {
   const ps = g("parish") ? slugParish(g("parish")) : "";
   const year = /^\d{4}$/.test(g("year")) ? Number(g("year")) : undefined;
   const page = Math.min(10_000, Math.max(1, parseInt(g("page")) || 1));
-  return { source, parish: parishes.includes(ps) ? ps : undefined, year, q: g("q").slice(0, 80) || undefined, water: g("water").slice(0, 120) || undefined, page };
+  return { source, parish: parishes.includes(ps) ? ps : undefined, year, q: g("q").slice(0, 80) || undefined, water: g("water").slice(0, 120) || undefined, notable: g("notable") === "1", page };
 }
 
 // x-robots-tag is added per response in fetch() below, from the request path.
@@ -30,7 +31,7 @@ const html = (s: string, status = 200) => new Response(s, { status, headers: hea
 const INDEXNOW_KEY = (Bun.env.INDEXNOW_KEY || "").replace(/[^A-Za-z0-9-]/g, "");
 const notFound = () => html(page({ title: "Not found", path: "/404", body: `<h1>Record not found</h1><p>This record is not in the database. <a href="/">Back to all records</a>.</p>` }), 404);
 
-async function home(u: URL, basePath = "/", fixedParish?: string) {
+async function feedFor(u: URL, basePath = "/records", fixedParish?: string) {
   const { list, bodies } = await lookups();
   const f = readFilters(u, list); if (fixedParish) f.parish = fixedParish;
   const { rows, total } = await db.feed(f);
@@ -57,17 +58,24 @@ async function route(req: Request): Promise<Response> {
   if (path === "/sitemap.xml") {
     if (!INDEXING) return new Response("", { status: 404 });
     const ids = await db.sitemapIds();
-    const urls = ["/", ...TOPIC_PATHS, "/parishes", "/about", ...(await db.scopeParishes()).map(p => `/parishes/${parishSlug(p)}`),
+    const urls = ["/", ...TOPIC_PATHS, "/records", "/facilities", "/parishes", "/about", ...(await db.facilityIdsForSitemap()).map((r: any) => bp.facilityPath(r.trifd, r.n)), ...(await db.scopeParishes()).map(p => `/parishes/${parishSlug(p)}`),
       ...ids.map((r: any) => r.kind === "tri" ? recordPath("tri", r.rid, [softCase(r.s), r.a, r.e]) : r.kind === "echo" ? recordPath("echo", r.rid, [softCase(r.s), r.a, r.e]) : recordPath("nrc", r.rid, [r.a, r.s]))];
     return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.slice(0, 50000).map(x => `<url><loc>${esc(BASE + x)}</loc></url>`).join("")}</urlset>`, { headers: headers("application/xml") });
   }
 
   if (path === "/") {
-    const { f, rows, total, form } = await home(u);
-    const title = f.parish ? `Records: ${PARISH_LABEL(f.parish)}` : "Government environmental records, lower Mississippi River, Louisiana";
-    return html(page({ title, path: "/", description: "A feed of EPA and National Response Center records for the Louisiana river parishes from Baton Rouge to the Gulf: toxic release reports, enforcement actions and spill reports, each linked to its source.",
-      body: `<h1>Records</h1><p>EPA and National Response Center records for the eleven river parishes from East Baton Rouge to Plaquemines, newest first. Each record links to the government source.</p>${form}${pager(f, total, "/").split("<div class=\"pager\">")[0]}${feedList(rows)}${pager(f, total, "/")}` }));
+    if (u.search) return Response.redirect(new URL("/records" + u.search, u).toString(), 301); // old feed links
+    return html(await bp.home());
   }
+  if (path === "/records") {
+    const { f, rows, total, form } = await feedFor(u);
+    const title = f.parish ? `All records: ${PARISH_LABEL(f.parish)}` : "All records";
+    return html(page({ title, path: "/records", description: "Every EPA and National Response Center record on this site for the Louisiana river parishes, newest first, each linked to its source.",
+      body: `<h1>All records</h1><p>Every record on the site, newest first. "Notable" keeps only large reported increases, penalties of $10,000 or more, and spill reports of 100+ gallons reaching water (<a href="/about#notable">rule</a>).</p>${notableToggle(f, "/records")}${form}${feedList(rows)}${pager(f, total, "/records")}` }));
+  }
+  if (path === "/facilities") return html(await bp.facilities(u));
+  let fm = /^\/facilities\/([0-9A-Z]+)(?:-[a-z0-9-]*)?$/.exec(path);
+  if (fm) { const r = await bp.facilityPage(fm[1], path); if (!r) return notFound(); return r.redirect ? Response.redirect(new URL(r.redirect, u).toString(), 301) : html(r.html!); }
 
   if (path === "/parishes") {
     const list = (await lookups()).list;
@@ -78,15 +86,9 @@ async function route(req: Request): Promise<Response> {
   if (m) {
     const parish = slugParish(m[1]); if (!(await lookups()).list.includes(parish)) return notFound();
     const base = `/parishes/${m[1]}`;
-    const [{ f, rows, total, form }, s] = await Promise.all([home(u, base, parish), db.parishSummary(parish)]);
-    const yrs = [...new Set([...s.tri, ...s.echo, ...s.nrc].map((x: any) => Number(x.year)))].filter(Boolean).sort((a, b) => b - a);
-    const get = (arr: any[], y: number) => arr.find(x => Number(x.year) === y);
-    const table = `<table><thead><tr><th>Year</th><th class="n">TRI facilities</th><th class="n">TRI on-site releases (lb, company-reported)</th><th class="n">TRI water releases (lb)</th><th class="n">ECHO formal actions</th><th class="n">ECHO penalties listed</th><th class="n">ECHO notices</th><th class="n">NRC reports</th></tr></thead><tbody>
-      ${yrs.map(y => { const t = get(s.tri, y), e = get(s.echo, y), n = get(s.nrc, y);
-        return `<tr><td>${y}</td><td class="n">${t ? fmtNum(t.facilities) : "–"}</td><td class="n">${t ? fmtNum(t.onsite, 0) : "–"}</td><td class="n">${t ? fmtNum(t.water, 0) : "–"}</td><td class="n">${e ? fmtNum(e.formal) : "–"}</td><td class="n">${e && e.formal ? fmtMoney(e.penalties) : "–"}</td><td class="n">${e ? fmtNum(e.notices) : "–"}</td><td class="n">${n ? fmtNum(n.reports) : "–"}</td></tr>`; }).join("")}</tbody></table>
-      <p class="note">Method: counts and sums of the records loaded on this site for this parish. TRI on-site releases include air, water, underground injection and land disposal, in pounds; forms reported in grams (dioxin-like compounds) are left out of these sums. A dash means no records of that kind for that year (TRI data for the latest year is not yet published by EPA).</p>`;
-    return html(page({ title: `${PARISH_LABEL(parish)}: environmental records`, path: base, description: `EPA TRI, ECHO enforcement and NRC spill records for ${PARISH_LABEL(parish)}, Louisiana, each linked to its source.`,
-      body: `<h1>${esc(PARISH_LABEL(parish))}</h1><h2>Records by year</h2>${table}<h2>Records</h2>${form}${feedList(rows)}${pager(f, total, base)}` }));
+    const [{ f, rows, total, form }, overview] = await Promise.all([feedFor(u, base, parish), bp.parishOverview(parish)]);
+    return html(page({ title: `${PARISH_LABEL(parish)}: environmental records`, path: base, description: `Reported toxic releases, spill reports and enforcement actions for ${PARISH_LABEL(parish)}, Louisiana, by year, from EPA and National Response Center records.`,
+      body: `<p class="note"><a href="/parishes">Parishes</a></p><h1>${esc(PARISH_LABEL(parish))}</h1>${overview}<h2 class="section">Records</h2>${notableToggle(f, base)}${form}${feedList(rows)}${pager(f, total, base)}` }));
   }
 
   m = /^\/records\/(tri|echo|nrc)\/([0-9a-f]+)(?:-[a-z0-9-]*)?$/.exec(path);
@@ -118,6 +120,11 @@ async function route(req: Request): Promise<Response> {
 <li>Comparisons, such as a facility's reports across years, are computed from the records and shown with the method.</li>
 <li>A record appearing here is not a finding by this site.</li>
 <li>Corrections are made promptly and noted on the page with the date.</li></ul>
+<h2 id="notable">What "notable" means</h2><p>To separate large events from routine paperwork, the site marks a record as notable when it meets one of these rules, computed from the record itself:</p><ul>
+<li><strong>TRI:</strong> a facility's reported releases of a chemical rose from the year before by at least 1,000 pounds to water or 10,000 pounds to air, and at least doubled (or there was no release reported the year before).</li>
+<li><strong>ECHO:</strong> a formal enforcement action with a listed penalty of $10,000 or more.</li>
+<li><strong>NRC:</strong> the caller reported that at least 100 gallons (or 3 barrels, or 1,000 pounds) of material reached water.</li></ul>
+<p>"Notable" describes size only. It is not a finding about harm or about anyone's conduct.</p>
 <h2>Coverage</h2><p>East Baton Rouge, West Baton Rouge, Iberville, Ascension, St. James, St. John the Baptist, St. Charles, Jefferson, Orleans, St. Bernard and Plaquemines parishes. Records go back about five years and are refreshed daily from the sources.</p>
 ${fresh ? `<ul>${fresh}</ul>` : ""}` }));
   }

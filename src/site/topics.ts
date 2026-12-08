@@ -4,7 +4,7 @@
 import { esc, softCase, PARISH_LABEL, fmtNum, fmtMoney, fmtDate, isoDate, statuteName } from "./format.ts";
 import { page, recordPath, SITE } from "./render.ts";
 
-const BASE = (Bun.env.SITE_URL || "https://louisianariverwatch.org").replace(/\/$/, "");
+const BASE = (Bun.env.SITE_URL || "https://louisianariverwatch.com").replace(/\/$/, "");
 export const DOW_PATH = "/dow-hahnville-1-4-dioxane";
 export const REGION_PATH = "/1-4-dioxane-louisiana-river-parishes";
 const UPDATED = "2026-12-08";
