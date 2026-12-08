@@ -47,7 +47,7 @@ export async function handleContact(req: Request): Promise<{ state: "sent" | "er
   const g = (k: string, max: number) => String(f.get(k) ?? "").trim().slice(0, max);
   const d = { topic: g("topic", 20), name: g("name", 120), email: g("email", 200), page_url: g("page_url", 300), message: g("message", 5000) };
   if (g("website", 200)) return { state: "sent" }; // honeypot: quietly drop bots
-  if (d.message.length < 5) return { state: "error", msg: "Please write a message.", prefill: d };
+  if (!d.message) return { state: "error", msg: "Please write a message.", prefill: d };
   const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "unknown";
   if (limited(ip)) return { state: "error", msg: "Too many messages from this connection. Please try again later.", prefill: d };
   await ensure();

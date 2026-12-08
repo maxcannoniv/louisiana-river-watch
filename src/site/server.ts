@@ -107,7 +107,7 @@ async function route(req: Request): Promise<Response> {
     return html(kind === "tri" ? triPage(d, canon) : kind === "echo" ? echoPage(d, canon) : nrcPage(d, canon));
   }
 
-  if (path === "/contact") return html(page({ title: "Contact and corrections", path, description: "Report an error or ask about the data on Louisiana River Watch.", body: contactBody() }));
+  if (path === "/contact") return html(page({ title: "Contact and corrections", path, description: "Report an error or ask about the data on Louisiana River Watch.", body: contactBody("form", "", ((pg) => pg.startsWith("/") && !pg.startsWith("//") ? { page_url: BASE + pg.slice(0, 300) } : {})(u.searchParams.get("page") || "")) }));
   if (path === "/about") {
     const runs = await db.lastRuns();
     const fresh = runs.filter((r: any) => ["tri", "echo", "nrc"].includes(r.source)).map((r: any) => `<li>${esc(r.source.toUpperCase())}: last loaded ${esc(fmtDate(r.finished_at))}</li>`).join("");

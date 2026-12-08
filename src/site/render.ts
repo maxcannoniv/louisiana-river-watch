@@ -62,8 +62,8 @@ header.top{background:var(--navy);color:#fff;position:sticky;top:0;z-index:5;box
 header.top .wrap{display:flex;align-items:center;gap:28px;height:60px}
 .brand{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none;font-weight:700;letter-spacing:-.01em;font-size:1.05rem;white-space:nowrap}.brand:hover{color:#fff}
 .brand svg{flex:none}
-nav{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}nav::-webkit-scrollbar{display:none}
-nav a{color:rgba(255,255,255,.78);text-decoration:none;font-size:.92rem;padding:6px 10px;border-radius:6px;white-space:nowrap}nav a:hover{color:#fff;background:rgba(255,255,255,.08)}nav a.on{color:#fff;background:rgba(255,255,255,.12)}
+nav{display:flex;align-items:center;gap:4px;overflow-x:auto;scrollbar-width:none}nav::-webkit-scrollbar{display:none}
+nav a{color:rgba(255,255,255,.78);text-decoration:none;font-size:.92rem;padding:6px 10px;border-radius:6px;white-space:nowrap}nav a:hover{color:#fff;background:rgba(255,255,255,.08)}nav a.on{color:#fff;background:rgba(255,255,255,.12)}nav a.navcta{color:#fff;border:1px solid rgba(255,255,255,.45);margin-left:6px}nav a.navcta:hover,nav a.navcta.on{background:#fff;color:#0b2540}.report{margin:22px 0 0;padding:14px 16px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:.95rem}.report a{font-weight:600}
 .hero{background:linear-gradient(180deg,var(--navy) 0%,var(--navy2) 100%);color:#fff;padding:44px 0 96px}
 .hero h1{font-size:2.3rem;line-height:1.15;letter-spacing:-.02em;margin:0 0 12px;max-width:760px}.hero p{color:rgba(255,255,255,.82);font-size:1.1rem;max-width:680px;margin:0}
 .hero + main{margin-top:-64px}
@@ -116,7 +116,7 @@ footer{background:var(--navy);color:rgba(255,255,255,.72);font-size:.88rem;paddi
 `;
 
 const LOGO = `<svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="6" fill="#257de0"/><path d="M4 15c2.5-3 5-3 7.5 0s5 3 7.5 0 3-2 3-2" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M4 9.5c2.5-3 5-3 7.5 0s5 3 7.5 0" stroke="#9dc8f7" stroke-width="2" fill="none" stroke-linecap="round"/></svg>`;
-const NAV: [string, string][] = [["/", "Overview"], ["/dow-hahnville-1-4-dioxane", "Dow 1,4-dioxane"], ["/facilities", "Facilities"], ["/parishes", "Parishes"], ["/records", "All records"], ["/about", "About"]];
+const NAV: [string, string][] = [["/", "Overview"], ["/dow-hahnville-1-4-dioxane", "Dow 1,4-dioxane"], ["/facilities", "Facilities"], ["/parishes", "Parishes"], ["/records", "All records"], ["/about", "About"], ["/contact", "Contact"]];
 
 export function page(o: { title: string; description?: string; path: string; body: string; jsonld?: object | object[]; fullTitle?: boolean; hero?: string }) {
   const robots = indexable(o.path) ? "index,follow,max-snippet:-1" : "noindex,nofollow";
@@ -130,9 +130,9 @@ export function page(o: { title: string; description?: string; path: string; bod
 ${(Array.isArray(o.jsonld) ? o.jsonld : o.jsonld ? [o.jsonld] : []).map(j => `<script type="application/ld+json">${JSON.stringify(j).replace(/</g, "\\u003c")}</script>`).join("")}
 <style>${CSS}${CHART_CSS}${CONTACT_CSS}</style></head><body>
 <header class="top"><div class="wrap"><a class="brand" href="/">${LOGO}<span>${SITE}</span></a>
-<nav aria-label="Main">${NAV.map(([h, l]) => `<a href="${h}"${on(h) ? ' class="on" aria-current="page"' : ""}>${l}</a>`).join("")}</nav></div></header>
+<nav aria-label="Main">${NAV.map(([h, l]) => `<a href="${h}" class="${h === "/contact" ? "navcta" : ""}${on(h) ? " on" : ""}"${on(h) ? ' aria-current="page"' : ""}>${l}</a>`).join("")}</nav></div></header>
 ${o.hero ? `<section class="hero"><div class="wrap">${o.hero}</div></section>` : ""}
-<main><div class="wrap">${/class="(panel|grid|tiles)/.test(o.body) ? o.body : `<article class="panel">${o.body}</article>`}</div></main>
+<main><div class="wrap">${/class="(panel|grid|tiles)/.test(o.body) ? o.body : `<article class="panel">${o.body}</article>`}${o.path === "/contact" ? "" : `<p class="report">See an error or have a question about this page? <a href="/contact?page=${encodeURIComponent(o.path)}">Contact us</a>, or email <a href="mailto:contact@louisianariverwatch.com">contact@louisianariverwatch.com</a>.</p>`}</div></main>
 <footer><div class="wrap cols"><div><b>${SITE}</b>Public government records on chemical releases, spills and enforcement along the Mississippi River from Baton Rouge to the Gulf, shown as the sources list them. Every record links to its source. TRI figures are estimates reported by the facilities; NRC reports are initial caller reports and are not verified; an ECHO listing is an agency action, not a court finding. Information is provided as is and may contain errors; check the linked source before relying on it. Appearing on this site does not mean any company or person did anything wrong.</div>
 <div><b>Sources</b>EPA Toxics Release Inventory · EPA ECHO · National Response Center<br><a href="/about">How this site works</a><br><a href="/contact">Report an error</a></div></div></footer>${CHART_JS}
 </body></html>`;
