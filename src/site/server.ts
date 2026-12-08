@@ -38,6 +38,8 @@ async function feedFor(u: URL, basePath = "/records", fixedParish?: string) {
 
 async function route(req: Request): Promise<Response> {
   const u = new URL(req.url); const path = decodeURIComponent(u.pathname);
+  const host = (req.headers.get("host") || "").toLowerCase();
+  if (host.startsWith("www.") && path !== "/healthz") return Response.redirect(BASE + u.pathname + u.search, 301); // one canonical host
   if (path === "/healthz") { await sql`SELECT 1`; return new Response("ok"); }
   if (path === "/robots.txt") return new Response(INDEXING ? `User-agent: *\nAllow: /\nSitemap: ${BASE}/sitemap.xml\n` : "User-agent: *\nDisallow: /\n", { headers: headers("text/plain") });
   if (path === "/sitemap.xml") {
