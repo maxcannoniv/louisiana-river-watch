@@ -292,6 +292,8 @@ async function report() {
 if (import.meta.main) {
   await ensureSchema(); await ensurePhase3Schema();
   const sources = (env.SOURCES || "tri,echo,nrc").split(",").map(s => s.trim());
+  // Weekly loads (phase3.ts) are added to every run and skip themselves when they ran in the last 6 days.
+  for (const s of (env.WEEKLY_SOURCES ?? "tri_us,rq,inspections,dmr").split(",").map(s => s.trim()).filter(Boolean)) if (!sources.includes(s)) sources.push(s);
   const fns: Record<string, () => Promise<string>> = { tri: collectTri, echo: collectEcho, nrc: collectNrc, edms: collectEdms, report,
     tri_us: () => weekly("tri_us", collectTriUs), rq: () => weekly("rq", collectRq),
     inspections: () => weekly("inspections", collectInspections), dmr: () => weekly("dmr", collectDmr) };

@@ -174,7 +174,9 @@ export async function collectRq() {
 // ---------- ECHO inspections ----------
 // River-parish facilities come from ECHO's facility file (ECHO Exporter), which maps each program ID to its FRS registry ID.
 type Fac = { registry_id: string; name: string; parish: string; lat: number | null; lon: number | null };
-async function riverFacilities() {
+let facCache: Awaited<ReturnType<typeof loadRiverFacilities>> | null = null;
+const riverFacilities = async () => (facCache ??= await loadRiverFacilities());
+async function loadRiverFacilities() {
   const scope = new Set((await sql`SELECT parish FROM scope_parishes`).map((r: any) => r.parish));
   const path = await download(ECHO_FILES + "echo_exporter.zip");
   const byAir = new Map<string, Fac>(), byNpdes = new Map<string, Fac>(), byRcra = new Map<string, Fac>(), byReg = new Map<string, Fac>();
@@ -263,4 +265,4 @@ export async function weekly(name: string, fn: () => Promise<string>) {
   }
   return await fn();
 }
-export async function cleanupDownloads() { for (const p of downloaded.values()) await unlink(p).catch(() => {}); downloaded.clear(); }
+export async function cleanupDownloads() { facCache = null; for (const p of downloaded.values()) await unlink(p).catch(() => {}); downloaded.clear(); }

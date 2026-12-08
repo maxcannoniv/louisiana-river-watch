@@ -16,6 +16,9 @@ const TRI_TERMS: Src = { label: "EPA, Common TRI terms", url: "https://www.epa.g
 const TRI_GUIDE: Src = { label: "EPA, TRI Basic Data Files guide", url: "https://www.epa.gov/toxics-release-inventory-tri-program/tri-basic-data-files-guide" };
 const ECHO_DEFS: Src = { label: "EPA, Informal and formal actions: guidance on portrayal in ECHO", url: "https://www.epa.gov/compliance/informal-and-formal-actions-summary-guidance-and-portrayal-epa-websites" };
 const NRC_SRC: Src = { label: "National Response Center", url: "https://nrc.uscg.mil/" };
+const EFF_SRC: Src = { label: "EPA ECHO, Effluent Charts help", url: "https://echo.epa.gov/help/reports/effluent-charts-help" };
+const DFR_SRC: Src = { label: "EPA ECHO, Detailed Facility Report data dictionary", url: "https://echo.epa.gov/help/reports/dfr-data-dictionary" };
+export const LOL_SRC: Src = { label: "EPA, Consolidated List of Lists", url: "https://www.epa.gov/epcra/consolidated-list-lists" };
 const RQ_SRC: Src = { label: "EPA, Hazardous substance designations and release notifications", url: "https://www.epa.gov/epcra/hazardous-substance-designations-and-release-notifications" };
 
 export type Term = { id: string; term: string; def: string; src: Src; group: string };
@@ -39,8 +42,12 @@ export const GLOSSARY: Term[] = [
   { group: "Enforcement (ECHO)", id: "notice", term: "Notice (informal action)", def: "An agency letter such as a notice of violation or warning letter. It sets out the agency's view and asks for a response; it is not a final determination.", src: ECHO_DEFS },
   { group: "Enforcement (ECHO)", id: "penalty", term: "Penalty listed", def: "The penalty amount ECHO lists for a formal action. \"None listed\" means ECHO shows $0 or no amount; it does not say whether a penalty was later assessed elsewhere.", src: { label: "EPA ECHO", url: "https://echo.epa.gov/" } },
   { group: "Enforcement (ECHO)", id: "statute", term: "Statute", def: "The law an action was taken under: the Clean Air Act (CAA), Clean Water Act (CWA), Resource Conservation and Recovery Act (RCRA, hazardous waste) or Safe Drinking Water Act (SDWA).", src: { label: "EPA ECHO", url: "https://echo.epa.gov/" } },
+  { group: "Inspections and water permits (ECHO)", id: "inspection", term: "Inspection (as listed)", def: "A compliance inspection or evaluation that EPA or a state agency such as LDEQ recorded for a facility under the Clean Air Act, Clean Water Act or hazardous-waste law (RCRA). A listing records that an inspection took place; it does not say what the inspection found.", src: DFR_SRC },
+  { group: "Inspections and water permits (ECHO)", id: "dmr", term: "Discharge monitoring report (DMR)", def: "A report that a facility with a Clean Water Act (NPDES) permit files, usually monthly, giving the amounts or concentrations of pollutants it measured in its wastewater discharge, next to the limits in its permit.", src: EFF_SRC },
+  { group: "Inspections and water permits (ECHO)", id: "dmr-exceedance", term: "Value above a permit limit", def: "A value a facility reported on its own DMR that is higher than the limit in its permit (or lower than a minimum limit, such as for pH), as ECHO marks it. ECHO counts these as effluent violations; this site lists them as reported and does not assess them.", src: EFF_SRC },
+  { group: "Inspections and water permits (ECHO)", id: "npdes", term: "NPDES permit", def: "The Clean Water Act permit that sets limits on what a facility may discharge to water. In Louisiana, LDEQ issues these permits (LPDES).", src: EFF_SRC },
   { group: "Incident reports (NRC)", id: "reached-water", term: "Reached water (as reported)", def: "The caller's answer, at the time of the call, to whether the material reached water. It is not a confirmed finding.", src: NRC_SRC },
-  { group: "Incident reports (NRC)", id: "reportable-quantity", term: "Reportable quantity", def: "The amount of a hazardous substance which, if released within 24 hours, must be reported to the National Response Center under federal law (CERCLA). It is a reporting trigger, not a permit limit.", src: RQ_SRC },
+  { group: "Incident reports (NRC)", id: "reportable-quantity", term: "Reportable quantity", def: "The amount of a hazardous substance which, if released within 24 hours, must be reported to the National Response Center under federal law (CERCLA). It is a reporting trigger, not a permit limit or a safety level. EPA lists it in its Consolidated List of Lists.", src: RQ_SRC },
 ];
 const BY_ID = new Map(GLOSSARY.map(t => [t.id, t]));
 // Labels used in record "key facts" lists that have a glossary entry.
