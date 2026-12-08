@@ -190,7 +190,7 @@ async function loadRiverFacilities() {
   console.log(`ECHO Exporter: ${byReg.size} river-parish facilities; ${byAir.size} air, ${byNpdes.size} NPDES, ${byRcra.size} RCRA IDs`);
   return { byAir, byNpdes, byRcra, byReg };
 }
-const agencyOf = (flag: string) => { const s = (flag || "").trim().toUpperCase(); return s.startsWith("E") ? "EPA" : s.startsWith("S") ? "State" : s.startsWith("L") ? "Local" : s || null; };
+const agencyOf = (flag: string) => { const s = (flag || "").trim().toUpperCase(); return s === "B" ? "EPA and State" : s.startsWith("E") ? "EPA" : s.startsWith("S") ? "State" : s.startsWith("L") ? "Local" : s || null; };
 
 export async function collectInspections() {
   const from = since(); const { byAir, byNpdes, byRcra } = await riverFacilities(); let n = 0; const counts: Record<string, number> = {};
@@ -223,12 +223,15 @@ export async function collectDmr() {
   const permits = new Map<string, { mm: string; status: string }>();
   for await (const o of csvRecords(await zipEntry(zip, "ICIS_PERMITS.csv"))) {
     const id = o.EXTERNAL_PERMIT_NMBR; if (!id || !id.startsWith("LA0") || !byNpdes.has(id)) continue;
+    if (env.DMR_ONLY && !env.DMR_ONLY.split(",").includes(id)) continue; // for testing a few permits
     if (!["EFF", "ADC", "EXP"].includes(o.PERMIT_STATUS_CODE) && !(o.TERMINATION_DATE && (anyDate(o.TERMINATION_DATE) || "") >= from)) continue;
     permits.set(id, { mm: o.MAJOR_MINOR_STATUS_FLAG, status: o.PERMIT_STATUS_CODE }); }
   console.log(`DMR: ${permits.size} individual permits to check`);
   const fmt = (iso: string) => `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}`; const today = new Date().toISOString().slice(0, 10);
   let ex = 0, failed = 0, i = 0;
-  for (const [id, p] of permits) {
+  const queue = [...permits]; // three at a time: ECHO throttles above about four parallel requests
+  const worker = async () => { for (let next = queue.shift(); next; next = queue.shift()) await one(...next); };
+  const one = async (id: string, p: { mm: string; status: string }) => {
     i++; await sleep(400);
     try {
       let j: any = null;
@@ -253,7 +256,8 @@ export async function collectDmr() {
       await upsert("dmr_permits", [{ npdes_id: id, registry_id: reg, facility_name: name, parish: f.parish, major_minor: p.mm || null, permit_status: p.status || null, start_date: from, end_date: today }], "npdes_id");
     } catch (e) { failed++; console.log(`DMR ${id} failed: ${e}`); }
     if (i % 50 === 0) console.log(`DMR: ${i}/${permits.size} permits, ${ex} values above limits so far`);
-  }
+  };
+  await Promise.all([worker(), worker(), worker()]);
   return `${permits.size} permits, ${ex} DMR values above limits since ${from}, ${failed} failed`;
 }
 
