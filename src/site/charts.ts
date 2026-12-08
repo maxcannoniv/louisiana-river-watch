@@ -10,9 +10,14 @@ export const fmtVal = (n: number | null, unit = "") => (n === null ? "no data" :
 // "through Jan 15, 2026" -> "to Jan 15": a short data label under a partial-year bar.
 const shortNote = (s: string) => s.replace(/^through\s+/i, "to ").replace(/,\s*\d{4}$/, "");
 
+const unitPhrase = (u: string) => (u === "lb" ? "pounds" : u ? `number of ${u}` : "value");
+// One plain sentence under each chart: what a bar is, what the number on it is, and what the marks mean.
+export const howLine = (pts: Pt[], unit = "") => `Each bar is one ${/^\d{4}$/.test(pts[0]?.x ?? "") ? "year" : "group"}. The number above it is the ${unitPhrase(unit)} for that ${/^\d{4}$/.test(pts[0]?.x ?? "") ? "year" : "group"}, and taller means more.`
+  + (pts.some(p => p.v === null) ? " A dash means no data for that year." : "") + (pts.some(p => p.note) ? " A lighter bar is a year still in progress." : "");
+
 // Column chart. Every bar carries its value, so no value axis or gridlines are needed. A bar with a note
 // (a year still in progress) is drawn lighter and labeled with the date it runs to. A dash marks no data.
-export function columns(pts: Pt[], o: { title: string; unit?: string; height?: number; caption?: string; source?: string; small?: boolean; tableLabel?: string }) {
+export function columns(pts: Pt[], o: { title: string; unit?: string; height?: number; caption?: string; source?: string; how?: string; small?: boolean; tableLabel?: string }) {
   const H = o.height ?? (o.small ? 80 : 200), W = o.small ? 260 : 600, padX = 6, padT = 20, padB = pts.some(p => p.note) ? 38 : 24;
   const max = Math.max(1, ...pts.map(p => p.v ?? 0));
   const iw = W - padX * 2, ih = H - padT - padB, band = iw / Math.max(1, pts.length), bw = Math.min(o.small ? 14 : 30, band * 0.46);
@@ -31,7 +36,7 @@ export function columns(pts: Pt[], o: { title: string; unit?: string; height?: n
   }).join("");
   const svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.title)}: ${esc(pts.map(p => `${p.x} ${fmtVal(p.v, o.unit)}`).join(", "))}" class="chart${o.small ? " small" : ""}"><line x1="${padX}" x2="${W - padX}" y1="${y(0)}" y2="${y(0)}" class="base"/>${bars}</svg>`;
   const table = `<details class="tv"><summary>Show as table</summary><table><thead><tr><th>${esc(o.tableLabel || "Year")}</th><th class="n">${esc(o.unit ? o.unit[0].toUpperCase() + o.unit.slice(1) : "Value")}</th></tr></thead><tbody>${pts.map(p => `<tr><td>${esc(p.x)}${p.note ? ` <span class="note">(${esc(p.note)})</span>` : ""}</td><td class="n">${fmtVal(p.v)}</td></tr>`).join("")}</tbody></table></details>`;
-  return `<figure class="fig">${o.small || !o.caption ? "" : `<figcaption class="note">${esc(o.caption)}</figcaption>`}${svg}${o.source && !o.small ? `<p class="src">Source: ${o.source}</p>` : ""}${o.small ? "" : table}</figure>`;
+  return `<figure class="fig">${o.small || !o.caption ? "" : `<figcaption class="note">${esc(o.caption)}</figcaption>`}${svg}${o.small ? "" : `<p class="how">How to read this: ${esc(o.how ?? howLine(pts, o.unit))}</p>`}${o.source && !o.small ? `<p class="src">Source: ${o.source}</p>` : ""}${o.small ? "" : table}</figure>`;
 }
 
 // Inline horizontal bar (share of the top value). Flat hairline, no rounded ends.
@@ -51,7 +56,7 @@ export function spark(pts: Pt[], label: string) {
 }
 
 export const CHART_CSS = `
-.fig{margin:4px 0 0}.fig figcaption{margin:0 0 10px}svg.chart{width:100%;height:auto;display:block;overflow:visible}.chart.small{max-width:280px}
+.fig{margin:4px 0 0}.fig figcaption{margin:0 0 10px}svg.chart{width:100%;max-width:680px;height:auto;display:block;overflow:visible}.chart.small{max-width:280px}
 .chart .base{stroke:#8a877d;stroke-width:1}.chart .bar{fill:var(--data)}.chart .bar.part{fill:var(--data-light)}
 .chart .ax{font:12px var(--sans);fill:var(--muted);font-variant-numeric:tabular-nums}.chart .ax.nt{font-size:11px}.chart .vl{font:12px var(--sans);fill:var(--ink);font-variant-numeric:tabular-nums}
 .chart .hit:hover .bar,.chart .hit:focus .bar{fill:var(--ink)}.chart .hit:focus{outline:none}

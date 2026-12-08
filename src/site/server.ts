@@ -6,6 +6,8 @@ import { contactBody, handleContact } from "./contact.ts";
 import { page, feedList, filtersForm, notableToggle, pager, triPage, echoPage, nrcPage, recordPath, INDEXING, INDEX_TOPICS, TOPIC_PATHS, indexable, SITE, SOURCE_LABEL } from "./render.ts";
 import * as bp from "./bigpicture.ts";
 import { dowPage, regionPage, DOW_PATH, REGION_PATH } from "./topics.ts";
+import { chemicalsIndexPage, chemicalPage, chemicalSlugs } from "./chemicals.ts";
+import { glossaryBody } from "./explain.ts";
 import { esc, PARISH_LABEL, parishSlug, slugParish, fmtNum, fmtMoney, fmtDate, softCase, isoDate } from "./format.ts";
 
 const BASE = (Bun.env.SITE_URL || "https://louisianariverwatch.com").replace(/\/$/, "");
@@ -66,7 +68,7 @@ async function route(req: Request): Promise<Response> {
   if (path === "/sitemap.xml") {
     if (!INDEXING) return new Response("", { status: 404 });
     const ids = await db.sitemapIds();
-    const urls = ["/", ...TOPIC_PATHS, "/records", "/facilities", "/parishes", "/about", "/contact", ...(await db.facilityIdsForSitemap()).map((r: any) => bp.facilityPath(r.trifd, r.n)), ...(await db.scopeParishes()).map(p => `/parishes/${parishSlug(p)}`),
+    const urls = ["/", ...TOPIC_PATHS, "/records", "/facilities", "/parishes", "/chemicals", "/glossary", "/about", "/contact", ...(await chemicalSlugs()), ...(await db.facilityIdsForSitemap()).map((r: any) => bp.facilityPath(r.trifd, r.n)), ...(await db.scopeParishes()).map(p => `/parishes/${parishSlug(p)}`),
       ...ids.map((r: any) => r.kind === "tri" ? recordPath("tri", r.rid, [softCase(r.s), r.a, r.e]) : r.kind === "echo" ? recordPath("echo", r.rid, [softCase(r.s), r.a, r.e]) : recordPath("nrc", r.rid, [r.a, r.s]))];
     return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.slice(0, 50000).map(x => `<url><loc>${esc(BASE + x)}</loc></url>`).join("")}</urlset>`, { headers: headers("application/xml") });
   }
@@ -82,6 +84,10 @@ async function route(req: Request): Promise<Response> {
       body: `<h1>All records</h1><p class="lead">Every record on the site, newest first. "Above size thresholds" keeps only reported TRI increases of 1,000+ lb to water or 10,000+ lb to air, listed penalties of $10,000 or more, and NRC reports where the caller said 100+ gallons reached water (<a href="/about#size">how this works</a>). Size is not a measure of harm or of anyone's conduct.</p>${notableToggle(f, "/records")}${form}<section class="panel">${feedList(rows)}${pager(f, total, "/records")}</section>` }));
   }
   if (path === "/facilities") return html(await bp.facilities(u));
+  if (path === "/chemicals") return html(await chemicalsIndexPage());
+  const cm = /^\/chemicals\/([a-z0-9-]+)$/.exec(path);
+  if (cm) { const h = await chemicalPage(cm[1]); return h ? html(h) : notFound(); }
+  if (path === "/glossary") return html(page({ title: "Glossary: terms in TRI, ECHO and NRC records", path, body: glossaryBody(), description: "Plain-language definitions of the terms used in EPA Toxics Release Inventory, EPA ECHO enforcement and National Response Center records, with agency sources." }));
   let fm = /^\/facilities\/([0-9A-Z]+)(?:-[a-z0-9-]*)?$/.exec(path);
   if (fm) { const r = await bp.facilityPage(fm[1], path, await loaded()); if (!r) return notFound(); return r.redirect ? Response.redirect(new URL(r.redirect, u).toString(), 301) : html(r.html!); }
 
