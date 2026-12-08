@@ -11,7 +11,7 @@ Public-records collector (and, later, the site) for louisianariverwatch.org.
 | EPA ECHO | Facilities, notices and formal enforcement actions (river parishes) | echodata.epa.gov REST services |
 | NRC | Initial spill/release caller reports (all of Louisiana) | nrc.uscg.mil annual spreadsheets |
 
-Environment variables: `SOURCES` (default `tri,echo,nrc`), `TRI_YEARS` (e.g. `2020-2024`), `NRC_YEARS` (e.g. `2021-2026`), `ECHO_PARISHES` (comma list).
+Environment variables: `SOURCES` (default `tri,echo,nrc`), `TRI_YEARS` (e.g. `2020-2026`; years EPA has not published yet are skipped), `NRC_YEARS` (e.g. `2021-2026`), `ECHO_PARISHES` (comma list).
 
 ### Tables and views
 - `tri_releases`, `echo_facilities`, `echo_actions`, `nrc_incidents`, `nrc_materials`: one row per source record, with the original fields in `raw`.

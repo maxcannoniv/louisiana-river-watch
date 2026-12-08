@@ -182,7 +182,7 @@ export function mapTri(rows: string[][]) {
   return out.filter(x => x.doc_ctrl_num);
 }
 async function collectTri() {
-  const ys = years(env.TRI_YEARS, [new Date().getFullYear() - 6, new Date().getFullYear() - 1]);
+  const ys = years(env.TRI_YEARS, [new Date().getFullYear() - 6, new Date().getFullYear()]);
   let total = 0;
   for (const y of ys) {
     const t = await get(`https://data.epa.gov/efservice/downloads/tri/mv_tri_basic_download/${y}_LA/csv`);
