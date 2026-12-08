@@ -19,10 +19,10 @@ function limited(ip: string) {
 const TOPICS: [string, string][] = [["correction", "Report an error or correction"], ["question", "Question about the data"], ["other", "Other"]];
 
 export function contactBody(state: "form" | "sent" | "error" = "form", msg = "", prefill: Record<string, string> = {}) {
-  if (state === "sent") return `<div class="sent" role="status"><div class="tick" aria-hidden="true">✓</div><div><h1>Message sent</h1><p>Thank you. Your message was received${prefill.email ? `. Any reply will go to ${esc(prefill.email)}` : ""}. Corrections are checked against the source records, and any change is noted on the page with the date.</p></div></div><p><a href="/">Back to the overview</a> · <a href="/contact">Send another message</a></p>`;
+  if (state === "sent") return `<div class="sent" role="status"><div class="tick" aria-hidden="true">✓</div><div><h1>Message sent</h1><p>Thank you. Your message was received${prefill.email ? `. Any reply will go to ${esc(prefill.email)}` : ""}. We review specific, verifiable claims against the source records and make corrections when warranted.</p></div></div><p><a href="/">Back to the overview</a> · <a href="/contact">Send another message</a></p>`;
   const v = (k: string) => esc(prefill[k] || "");
   return `<h1>Contact and corrections</h1>
-<p class="lead">If a record or figure on this site looks wrong, tell us which page and what the source shows. Corrections are checked against the source record and noted on the page with the date. You can also email <a href="mailto:contact@louisianariverwatch.com">contact@louisianariverwatch.com</a>.</p>
+<p class="lead">To report a possible error, send the page URL, the relevant record or data field, and (if available) a link to the original agency source. We review specific, verifiable claims and make corrections when warranted; material corrections may be noted on the affected page with the date. See the <a href="/about#corrections">corrections policy</a>. You can also email <a href="mailto:contact@louisianariverwatch.com">contact@louisianariverwatch.com</a>.</p>
 ${state === "error" ? `<p class="err" role="alert"><strong>Not sent.</strong> ${esc(msg)}</p>` : ""}
 <form method="post" action="/contact" class="contact">
 <label>Topic<select name="topic">${TOPICS.map(([k, l]) => `<option value="${k}"${prefill.topic === k ? " selected" : ""}>${l}</option>`).join("")}</select></label>

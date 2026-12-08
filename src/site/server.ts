@@ -9,6 +9,11 @@ import { dowPage, regionPage, DOW_PATH, REGION_PATH } from "./topics.ts";
 import { esc, PARISH_LABEL, parishSlug, slugParish, fmtNum, fmtMoney, fmtDate, softCase, isoDate } from "./format.ts";
 
 const BASE = (Bun.env.SITE_URL || "https://louisianariverwatch.com").replace(/\/$/, "");
+let loadedCache: { at: number; v: Record<string, Date> } | null = null;
+async function loaded() { // last successful collector load per source, for "last loaded on this site"
+  if (!loadedCache || Date.now() - loadedCache.at > 600_000) loadedCache = { at: Date.now(), v: Object.fromEntries((await db.lastRuns()).map((r: any) => [r.source, r.finished_at])) };
+  return loadedCache.v;
+}
 let parishCache: { at: number; list: string[]; bodies: { name: string; n: number }[] } | null = null;
 async function lookups() {
   if (!parishCache || Date.now() - parishCache.at > 3600_000) parishCache = { at: Date.now(), list: await db.scopeParishes(), bodies: await db.waterbodies() };
@@ -78,7 +83,7 @@ async function route(req: Request): Promise<Response> {
   }
   if (path === "/facilities") return html(await bp.facilities(u));
   let fm = /^\/facilities\/([0-9A-Z]+)(?:-[a-z0-9-]*)?$/.exec(path);
-  if (fm) { const r = await bp.facilityPage(fm[1], path); if (!r) return notFound(); return r.redirect ? Response.redirect(new URL(r.redirect, u).toString(), 301) : html(r.html!); }
+  if (fm) { const r = await bp.facilityPage(fm[1], path, await loaded()); if (!r) return notFound(); return r.redirect ? Response.redirect(new URL(r.redirect, u).toString(), 301) : html(r.html!); }
 
   if (path === "/parishes") {
     const list = (await lookups()).list;
@@ -90,8 +95,8 @@ async function route(req: Request): Promise<Response> {
     const parish = slugParish(m[1]); if (!(await lookups()).list.includes(parish)) return notFound();
     const base = `/parishes/${m[1]}`;
     const [{ f, rows, total, form }, overview] = await Promise.all([feedFor(u, base, parish), bp.parishOverview(parish)]);
-    return html(page({ title: `${PARISH_LABEL(parish)}: environmental records`, path: base, description: `Reported chemical releases, spill reports and enforcement listings for ${PARISH_LABEL(parish)}, Louisiana, by year, from EPA and National Response Center records.`,
-      body: `<div class="crumb"><a href="/parishes">Parishes</a></div><h1>${esc(PARISH_LABEL(parish))}</h1><p class="lead">Reported chemical releases, spill reports and enforcement listings recorded for ${esc(PARISH_LABEL(parish))}.</p>${overview}<section class="panel"><div class="kicker">Records</div><h2>Every record for this parish</h2>${notableToggle(f, base)}${form}${feedList(rows)}${pager(f, total, base)}</section>` }));
+    return html(page({ title: `${PARISH_LABEL(parish)}: environmental records`, path: base, description: `Reported chemical releases, incident reports and enforcement listings for ${PARISH_LABEL(parish)}, Louisiana, by year, from EPA and National Response Center records.`,
+      body: `<div class="crumb"><a href="/parishes">Parishes</a></div><h1>${esc(PARISH_LABEL(parish))}</h1><p class="lead">Reported chemical releases, incident reports and enforcement listings recorded for ${esc(PARISH_LABEL(parish))}.</p>${overview}<section class="panel"><div class="kicker">Records</div><h2>Every record for this parish</h2>${notableToggle(f, base)}${form}${feedList(rows)}${pager(f, total, base)}</section>` }));
   }
 
   m = /^\/records\/(tri|echo|nrc)\/([0-9a-f]+)(?:-[a-z0-9-]*)?$/.exec(path);
@@ -99,6 +104,7 @@ async function route(req: Request): Promise<Response> {
     const [, kind, id] = m;
     const d: any = kind === "tri" ? await db.triRecord(id) : kind === "echo" ? await db.echoRecord(id) : await db.nrcRecord(id);
     if (!d) return notFound();
+    d.loaded = await loaded();
     const r = d.r;
     const canon = kind === "tri" ? recordPath("tri", id, [softCase(r.facility_name), r.chemical, String(r.year)])
       : kind === "echo" ? recordPath("echo", id, [softCase(r.name), r.action_type, isoDate(r.action_date)])
@@ -110,40 +116,50 @@ async function route(req: Request): Promise<Response> {
   if (path === "/contact") return html(page({ title: "Contact and corrections", path, description: "Report an error or ask about the data on Louisiana River Watch.", body: contactBody("form", "", ((pg) => pg.startsWith("/") && !pg.startsWith("//") ? { page_url: BASE + pg.slice(0, 300) } : {})(u.searchParams.get("page") || "")) }));
   if (path === "/about") {
     const runs = await db.lastRuns();
-    const fresh = runs.filter((r: any) => ["tri", "echo", "nrc"].includes(r.source)).map((r: any) => `<li>${esc(r.source.toUpperCase())}: last loaded ${esc(fmtDate(r.finished_at))}</li>`).join("");
-    return html(page({ title: "About the data", path, description: "Where River Watch records come from and how they are shown.", body: `<h1>About the data</h1>
-<p>${SITE} publishes public government records about chemical releases, spills and enforcement along the Mississippi River in Louisiana, from East Baton Rouge Parish to Plaquemines Parish. The goal is to make these public records easy to find and read. The site reports what the records say and links to each one. It does not add opinion.</p>
+    const fresh = runs.filter((r: any) => ["tri", "echo", "nrc"].includes(r.source)).map((r: any) => `<li>${esc(SOURCE_LABEL[r.source])}: last successful load ${esc(fmtDate(r.finished_at))}</li>`).join("");
+    return html(page({ title: "About the data", path, description: "Where Louisiana River Watch records come from, how to interpret them, and the corrections policy.", body: `<h1>About the data</h1>
+<p>${SITE} publishes public government records about reported chemical releases, incident reports and enforcement along the Mississippi River in Louisiana, from East Baton Rouge Parish to Plaquemines Parish. The goal is to make these public records easy to find and read. The site reports what the records say and links to each one. It does not add opinion.</p>
+<p>Louisiana River Watch organizes and presents information from publicly available government databases. The underlying records are created and maintained by the relevant government agencies and, in some programs, are submitted by regulated facilities or members of the public. Louisiana River Watch is an independent, privately operated resource and is not affiliated with or endorsed by the U.S. Environmental Protection Agency, the U.S. Coast Guard, the Louisiana Department of Environmental Quality, or any other government agency.</p>
+<h2 id="interpret">How to interpret this information</h2>
+<p>Louisiana River Watch republishes, organizes, and summarizes information from public government sources. The information should be read in the context of the source program's definitions, reporting requirements, limitations, and update schedule.</p>
+<p><strong>A record appearing on this site does not, by itself, establish that a facility violated a law, caused environmental harm, created an exposure, or caused an adverse health effect.</strong></p>
+<p>Some information is reported by facilities or members of the public rather than independently measured or verified by a government agency. We identify the source and reporting status of information where available. Readers should consult the original record and the responsible agency for authoritative details and updates.</p>
 <h2>Sources</h2><ul>
-<li><strong>EPA Toxics Release Inventory (TRI).</strong> Annual reports that facilities file with EPA on releases of listed chemicals. The figures are estimated and certified by the facility, not measured by EPA. Loaded from EPA's TRI Basic Data Files for Louisiana, 2020 onward.</li>
-<li><strong>EPA Enforcement and Compliance History Online (ECHO).</strong> Notices and formal enforcement actions by EPA and the Louisiana Department of Environmental Quality, with dates, statutes and penalties as ECHO lists them. ECHO does not include the documents themselves. A listing records an agency enforcement step; it is not by itself a finding that a law was violated.</li>
-<li><strong>National Response Center (NRC).</strong> Reports of oil and chemical incidents, as first phoned or filed in by callers. They are not verified, and some describe incidents with no release. The caller's free-text description is not shown here because it can include personal information.</li>
+<li><strong>EPA Toxics Release Inventory (TRI).</strong> Facilities subject to TRI reporting requirements submit annual reports on releases of listed chemicals; EPA compiles and publishes them. Depending on the field, the figures may be based on monitoring data, calculations or estimates; they are certified by the facility and are not measurements taken by EPA. TRI covers specified chemicals and sectors, not every release. Quantities are shown in the unit reported (most are pounds; dioxin and dioxin-like compounds are reported in grams). Loaded from <a href="https://www.epa.gov/toxics-release-inventory-tri-program/tri-basic-data-files-calendar-years-1987-present" rel="nofollow">EPA's TRI Basic Data Files</a> for Louisiana, 2020 onward. See <a href="https://www.epa.gov/toxics-release-inventory-tri-program/what-toxics-release-inventory" rel="nofollow">What is the Toxics Release Inventory?</a></li>
+<li><strong>EPA Enforcement and Compliance History Online (ECHO).</strong> Notices and formal enforcement actions by EPA and the Louisiana Department of Environmental Quality, with dates, statutes and penalties as ECHO lists them. ECHO does not include the documents themselves. ECHO integrates compliance and enforcement information from multiple EPA and state systems, and the underlying data can have limitations, gaps and different statuses (<a href="https://echo.epa.gov/resources/echo-data/about-the-data" rel="nofollow">ECHO: About the data</a>). A listing records an agency enforcement step; it is not by itself a finding that a law was violated. The ECHO data loaded here does not include case status, and ECHO does not represent a facility's entire compliance history.</li>
+<li><strong>National Response Center (NRC).</strong> The NRC is operated by the U.S. Coast Guard. It receives initial reports of oil and chemical incidents and forwards them to the appropriate authorities. Its published spreadsheets contain initial information that has not necessarily been validated or investigated, and some reports describe incidents with no release. Louisiana River Watch does not independently verify them. The caller's free-text description is not shown here because it can include personal information.</li>
 </ul>
 <h2>How records are shown</h2><ul>
 <li>Every figure is shown as the source lists it, with the source named and linked. Legal status uses the record's own words.</li>
 <li>Names are shown with capitalization softened for reading; spelling is as the record has it.</li>
 <li>Comparisons, such as a facility's reports across years, are computed from the records and shown with the method.</li>
 <li>A record appearing here is not a finding by this site.</li>
-<li>Corrections are noted on the page with the date. To report an error, use the <a href="/contact">contact form</a>.</li></ul>
+<li>This site does not rank facilities by overall environmental performance or public-health risk. Reported quantities alone do not establish relative toxicity, exposure, environmental impact, regulatory compliance, or health outcomes.</li></ul>
+<h2>Enforcement terms</h2><p>Enforcement and compliance records can describe different stages and types of agency activity, including inspections, alleged violations, notices, complaints, proposed orders, final orders, settlements, and penalties. These categories are not interchangeable. The status shown here reflects the source record available to Louisiana River Watch and should not be read as a final legal determination unless the underlying record establishes one. A $0 penalty listing is shown as "none listed", not as a fine.</p>
+<h2 id="corrections">Corrections and data updates</h2>
+<p>Louisiana River Watch aims to present public records accurately and in context. Government databases may be updated, corrected, or supplemented after information first appears. We may also identify errors in our own data processing, facility matching, calculations, or summaries.</p>
+<p>To report a possible error, <a href="/contact">contact us</a> with the page URL, the relevant record or data field, and (if available) a link to the original agency source. We review specific, verifiable claims and make corrections when warranted. Material corrections may be noted on the affected page with the date and a brief description of the change.</p>
 <h2 id="size">Size thresholds</h2><span id="notable"></span><p>To separate large amounts from routine paperwork, the "Above size thresholds" view keeps records that meet one of these rules, computed from the record itself:</p><ul>
 <li><strong>TRI:</strong> a facility's reported releases of a chemical rose from the year before by at least 1,000 pounds to water or 10,000 pounds to air, and at least doubled (or there was no release reported the year before).</li>
 <li><strong>ECHO:</strong> a formal enforcement action with a listed penalty of $10,000 or more.</li>
 <li><strong>NRC:</strong> the caller reported that at least 100 gallons (or 3 barrels, or 1,000 pounds) of material reached water.</li></ul>
 <p>These thresholds describe reported size only. They are not a finding about harm, risk, compliance or anyone's conduct.</p>
-<h2>Coverage</h2><p>East Baton Rouge, West Baton Rouge, Iberville, Ascension, St. James, St. John the Baptist, St. Charles, Jefferson, Orleans, St. Bernard and Plaquemines parishes. Records go back about five years and are refreshed daily from the sources.</p>
+<h2>Coverage</h2><p>East Baton Rouge, West Baton Rouge, Iberville, Ascension, St. James, St. John the Baptist, St. Charles, Jefferson, Orleans, St. Bernard and Plaquemines parishes. Records go back about five years. The site tries to refresh them daily from the sources; the dates below are the last successful load of each source, and data may be older than that date if a source has not updated.</p>
 ${fresh ? `<ul>${fresh}</ul>` : ""}
 <h2 id="disclaimer">Accuracy and limits</h2><ul>
 <li>Information on this site is taken from public government sources and provided as is, without warranty. It may contain errors from the source or from processing here, and sources revise their data. Check the linked source record before relying on any figure.</li>
-<li>TRI figures are the facilities' own estimates. Changes between years can reflect changes in production, estimation method or reporting, not only in releases.</li>
-<li>NRC reports are unverified initial reports.</li>
+<li>TRI figures are submitted by the facilities and compiled by EPA. Changes between years can reflect changes in production, estimation method or reporting, not only in releases.</li>
+<li>NRC entries are initial reports, not independently verified.</li>
 <li>ECHO listings are agency actions as recorded in ECHO, not court findings.</li>
-<li>Appearing on this site, in a ranking or above a size threshold does not mean that any company or person did anything wrong or caused harm.</li>
+<li>Appearing on this site, in a list or above a size threshold does not mean that any company or person did anything wrong or caused harm.</li>
 <li>Nothing on this site is legal, medical or health advice.</li></ul>
 <h2 id="privacy">Privacy</h2><ul>
 <li>This site uses no advertising and no analytics trackers, and sets no cookies of its own.</li>
 <li>If you use the <a href="/contact">contact form</a> or email us, we keep what you send, plus the connection address and browser type for spam control, only to review and answer your message. It is not published or sold. It passes through the service providers that run this site (web hosting, email delivery and the domain's network service) only so the message can reach us.</li>
 <li>To ask that we delete a message you sent, use the <a href="/contact">contact form</a> or email <a href="mailto:contact@louisianariverwatch.com">contact@louisianariverwatch.com</a>.</li>
 <li>The hosting provider keeps standard server logs.</li>
-<li>This site is not directed to children under 13.</li></ul>` }));
+<li>This site is not directed to children under 13.</li></ul>
+<h2 id="independence">Independence</h2><p>Louisiana River Watch is an independent informational project. It is not a government agency and is not affiliated with, sponsored by, or endorsed by the U.S. EPA, U.S. Coast Guard, Louisiana Department of Environmental Quality, or any other government entity. Agency names are used only to identify sources.</p>` }));
   }
   return notFound();
 }
