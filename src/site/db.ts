@@ -321,13 +321,13 @@ export async function mapPoints(nrcYear: number, parish?: string) {
   return { fac, nrc };
 }
 // Everything with a location within `radius` miles of a point (rough box filter here; exact distance in JS).
-export async function nearby(lat: number, lon: number, radius: number, since: string) {
+export async function nearby(lat: number, lon: number, radius: number, since: string, echoSince = since) {
   const dLat = radius / 69, dLon = radius / (69 * Math.cos(lat * Math.PI / 180));
   const box = [lat - dLat, lat + dLat, lon - dLon, lon + dLon];
   const fac = await sql`SELECT trifd, max(facility_name) facility_name, max(parish) parish, avg(lat) lat, avg(lon) lon, max(year) last_year, count(DISTINCT chemical)::int chems, max(frs_id) frs_id
     FROM tri_releases WHERE lat BETWEEN ${box[0]} AND ${box[1]} AND lon BETWEEN ${box[2]} AND ${box[3]} GROUP BY trifd`;
   const echo = await sql`SELECT f.registry_id, f.name, f.parish, f.lat, f.lon, count(*) FILTER (WHERE a.kind='formal')::int formal, count(*) FILTER (WHERE a.kind<>'formal')::int notices
-    FROM echo_facilities f JOIN echo_actions a USING (registry_id) WHERE f.lat BETWEEN ${box[0]} AND ${box[1]} AND f.lon BETWEEN ${box[2]} AND ${box[3]} AND a.action_date >= ${since}::date
+    FROM echo_facilities f JOIN echo_actions a USING (registry_id) WHERE f.lat BETWEEN ${box[0]} AND ${box[1]} AND f.lon BETWEEN ${box[2]} AND ${box[3]} AND a.action_date >= ${echoSince}::date
     GROUP BY f.registry_id, f.name, f.parish, f.lat, f.lon`;
   const nrc = await sql`SELECT seqnos, incident_at, incident_type, nearest_city, parish, lat, lon,
       (SELECT string_agg(DISTINCT m.material, '; ') FROM nrc_materials m WHERE m.seqnos=i.seqnos) materials

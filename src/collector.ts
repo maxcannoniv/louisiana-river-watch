@@ -1,6 +1,7 @@
 // Louisiana River Watch: records collector.
 // Pulls EPA TRI, EPA ECHO and NRC records into Postgres (DATABASE_URL), idempotently.
 // Env: SOURCES=tri,echo,nrc[,edms,tri_us,rq,inspections,dmr] (the last four run weekly; see phase3.ts)  TRI_YEARS=2020-2024  NRC_YEARS=2021-2026  ECHO_PARISHES=(default river parishes)
+import { BASELINE_YEAR } from "./baseline.ts";
 import { sql } from "bun";
 import { inflateRawSync } from "node:zlib";
 import { createHash } from "node:crypto";
@@ -187,7 +188,7 @@ export function mapTri(rows: string[][]) {
   return out.filter(x => x.doc_ctrl_num);
 }
 async function collectTri() {
-  const ys = years(env.TRI_YEARS, [new Date().getFullYear() - 6, new Date().getFullYear()]);
+  const ys = years(env.TRI_YEARS, [BASELINE_YEAR, new Date().getFullYear()]);
   let total = 0;
   for (const y of ys) {
     const t = await get(`https://data.epa.gov/efservice/downloads/tri/mv_tri_basic_download/${y}_LA/csv`);
@@ -256,7 +257,7 @@ export function mapNrc(x: ReturnType<typeof readXlsx>, yr: number) {
   return { incidents, materials: materials.filter(r => !seen.has(r.id) && seen.add(r.id)), unmatched };
 }
 async function collectNrc() {
-  const ys = years(env.NRC_YEARS, [new Date().getFullYear() - 5, new Date().getFullYear()]);
+  const ys = years(env.NRC_YEARS, [BASELINE_YEAR, new Date().getFullYear()]);
   let ti = 0, tm = 0; const allUn = new Map<string, number>();
   for (const y of ys) {
     const buf = await get(`https://nrc.uscg.mil/FOIAFiles/CY${String(y).slice(2)}.xlsx`, "buf");
