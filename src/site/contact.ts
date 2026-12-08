@@ -54,5 +54,17 @@ export async function handleContact(req: Request): Promise<{ state: "sent" | "er
   await sql`INSERT INTO contact_messages (topic, name, email, page_url, message, ip, user_agent)
     VALUES (${topic}, ${d.name || null}, ${d.email || null}, ${d.page_url || null}, ${d.message}, ${ip}, ${(req.headers.get("user-agent") || "").slice(0, 300)})`;
   console.log(new Date().toISOString(), "contact message received", topic);
+  await notify(topic, d).catch(e => console.error("contact notify failed", e));
   return { state: "sent" };
+}
+
+// Optional: email a copy to contact@ through Resend when RESEND_API_KEY is set on the site service.
+async function notify(topic: string, d: Record<string, string>) {
+  const key = Bun.env.RESEND_API_KEY; if (!key) return;
+  const to = Bun.env.CONTACT_TO || "contact@louisianariverwatch.com";
+  const okEmail = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(d.email);
+  const text = [`Topic: ${topic}`, `Page: ${d.page_url || "-"}`, `Name: ${d.name || "-"}`, `Email: ${d.email || "-"}`, "", d.message].join("\n");
+  const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+    body: JSON.stringify({ from: "River Watch site form <form@louisianariverwatch.com>", to: [to], subject: `Site form (${topic}): ${d.message.slice(0, 60).replace(/\s+/g, " ")}`, text, ...(okEmail ? { reply_to: d.email } : {}) }) });
+  if (!r.ok) console.error("contact notify status", r.status, (await r.text()).slice(0, 200));
 }
