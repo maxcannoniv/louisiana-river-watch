@@ -10,7 +10,7 @@ function niceMax(m: number) { if (m <= 4) return 4; const p = Math.pow(10, Math.
 
 // Column chart. `highlight` marks one x (e.g. latest year) for the direct label; other bars carry values in tooltip + table.
 export function columns(pts: Pt[], o: { title: string; unit?: string; height?: number; caption?: string; labelAll?: boolean; small?: boolean; tableLabel?: string } ) {
-  const H = o.height ?? (o.small ? 90 : 250), W = o.small ? 260 : 720, padL = o.small ? 4 : 48, padR = 8, padT = 18, padB = 24;
+  const H = o.height ?? (o.small ? 90 : 230), W = o.small ? 260 : 600, padL = o.small ? 4 : 46, padR = 8, padT = 18, padB = 24;
   const max = niceMax(Math.max(0, ...pts.map(p => p.v ?? 0)));
   const iw = W - padL - padR, ih = H - padT - padB, band = iw / Math.max(1, pts.length), bw = Math.min(o.small ? 18 : 28, band * 0.5);
   const y = (v: number) => padT + ih - (v / max) * ih;
@@ -23,7 +23,7 @@ export function columns(pts: Pt[], o: { title: string; unit?: string; height?: n
     let mark = "";
     if (p.v === null) mark = `<text x="${cx}" y="${y(0) - 4}" class="ax" text-anchor="middle">–</text>`;
     else if (p.v > 0) { const h = Math.max(1, (p.v / max) * ih), r = Math.min(4, h, bw / 2), top = y(p.v);
-      mark = `<path class="bar" d="M${x0},${y(0)} V${top + r} Q${x0},${top} ${x0 + r},${top} H${x0 + bw - r} Q${x0 + bw},${top} ${x0 + bw},${top + r} V${y(0)} Z"/>`; }
+      mark = `<path class="bar${p.note ? " part" : ""}" d="M${x0},${y(0)} V${top + r} Q${x0},${top} ${x0 + r},${top} H${x0 + bw - r} Q${x0 + bw},${top} ${x0 + bw},${top + r} V${y(0)} Z"/>`; }
     const label = p.v !== null && (o.labelAll || p === lastWithVal) && !(o.small && !o.labelAll && p !== lastWithVal) ? `<text x="${cx}" y="${y(p.v) - 5}" class="vl" text-anchor="middle">${compact(p.v)}</text>` : "";
     return `<g class="hit" tabindex="0" data-tip="${esc(tip)}"><rect x="${padL + band * i}" y="${padT}" width="${band}" height="${ih + padB}" fill="transparent"/>${mark}${label}<text x="${cx}" y="${H - 6}" class="ax" text-anchor="middle">${esc(p.x)}</text></g>`;
   }).join("");
@@ -46,7 +46,7 @@ export function spark(pts: Pt[], label: string) {
 
 export const CHART_CSS = `
 .fig{margin:6px 0 0}.fig figcaption{margin:0 0 10px}svg.chart{width:100%;height:auto;display:block;overflow:visible}.chart.small{max-width:280px}
-.chart .g{stroke:#edf1f5;stroke-width:1}.chart .base{stroke:#c9d3dd;stroke-width:1}.chart .bar{fill:#257de0}.chart .ax{font-size:11px;fill:#6b7c8d;font-variant-numeric:tabular-nums}.chart .vl{font-size:12px;fill:#191919;font-weight:600}
+.chart .g{stroke:#edf1f5;stroke-width:1}.chart .base{stroke:#c9d3dd;stroke-width:1}.chart .bar{fill:#257de0}.chart .ax{font-size:12px;fill:#6b7c8d;font-variant-numeric:tabular-nums}.chart .vl{font-size:13px;fill:#191919;font-weight:600}.chart .bar.part{fill:#9dc8f7}
 .chart .hit:hover .bar,.chart .hit:focus .bar{fill:#1b64be}.chart .hit:focus{outline:none}.chart .hit:focus rect{stroke:#1b64be;stroke-width:1}
 details.tv{font-size:.85rem;margin-top:8px}details.tv summary{cursor:pointer;color:#5f7184;font-weight:600}details.tv table{max-width:420px}
 .meter{display:inline-block;width:120px;height:8px;background:#e6eef9;border-radius:4px;vertical-align:middle;margin-right:8px}.meter span{display:block;height:8px;background:#257de0;border-radius:4px}

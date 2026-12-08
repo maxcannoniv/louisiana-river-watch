@@ -5,6 +5,8 @@ import { page, feedList, recordPath, SITE } from "./render.ts";
 import { columns, spark, meter, type Pt } from "./charts.ts";
 import { esc, softCase, PARISH_LABEL, slugify, fmtDate, fmtNum, fmtMoney, isoDate } from "./format.ts";
 
+// Short display name for long TRI chemical names, e.g. "Nitrate compounds (water dissociable; ...)" -> "Nitrate compounds". Full name stays on the record page.
+const chemShort = (c: string) => (c.length > 40 ? c.replace(/\s*\(.*\)\s*$/, "") : c);
 const lb = (n: any) => `${fmtNum(Math.round(Number(n) || 0), 0)} lb`;
 const short = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(/\.0$/, "")} million` : Math.round(n).toLocaleString("en-US"));
 export const facilityPath = (trifd: string, name: string) => `/facilities/${trifd}-${slugify(softCase(name))}`;
@@ -42,7 +44,7 @@ function increaseList(rows: any[], medium: "water" | "air", lo: number) {
     const pts = yearSeries(hist, "v", lo, r.year);
     const prev = r.no_prev ? `no ${r.year - 1} form` : `${lb(r["prev_" + medium])} in ${r.year - 1}`;
     return `<li><span class="n">${i + 1}</span>
-      <div class="what"><a class="c" href="${esc(recordPath("tri", r.doc, [softCase(r.facility_name), r.chemical, String(r.year)]))}">${esc(r.chemical)}</a>
+      <div class="what"><a class="c" href="${esc(recordPath("tri", r.doc, [softCase(r.facility_name), r.chemical, String(r.year)]))}" title="${esc(r.chemical)}">${esc(chemShort(r.chemical))}</a>
         <div class="f"><a href="${esc(facilityPath(r.trifd, r.facility_name))}">${esc(softCase(r.facility_name))}</a> · ${esc(PARISH_LABEL(r.parish).replace(" Parish", ""))}</div></div>
       <div class="num"><b>${lb(r[medium])}</b><span>to ${medium} in ${r.year} · ${esc(prev)}</span></div>
       <div class="sp">${spark(pts, `${r.chemical} releases to ${medium} by year`)}</div></li>`; }).join("")}</ol>`;
@@ -73,8 +75,8 @@ export async function home() {
   ${panel({ kicker: `Toxics Release Inventory · ${hi}`, title: "Largest increases in releases to water", sub: `Facility and chemical pairs with the biggest rise in pounds released to water from ${hi - 1} to ${hi}, as the companies reported them to EPA. The small chart shows ${lo}–${hi}; a flat gray mark means no form that year.`, body: increaseList(incW, "water", lo) })}
   ${panel({ kicker: `Toxics Release Inventory · ${hi}`, title: "Largest increases in releases to air", sub: `Same method, for fugitive and stack air releases.`, body: increaseList(incA, "air", lo) + `<div class="cta"><a class="more" href="/facilities">All companies ranked by reported releases →</a></div>` })}
   ${chartPanel({ id: "releases", kicker: "Toxics Release Inventory", title: "Releases companies reported, by year", sub: "Pounds of listed toxic chemicals released to air and water in the eleven river parishes, summed from every TRI form. Company-reported estimates.", pts: triPts, unit: "lb", side: compare(triPts, n => short(n) + " lb", "Reported") })}
-  ${chartPanel({ id: "spills", kicker: "National Response Center", title: "Spill and release reports, by year", sub: "Reports of oil and chemical spills phoned in to the NRC for the river parishes. Initial caller reports; the NRC does not verify them.", pts: nrcPts, unit: "reports", side: [...compare(nrcPts, n => fmtNum(n), "Reports"), ...(nrcBig.filter(p => !p.note && p.v !== null).at(-1) ? [{ k: `Said 100+ gallons reached water, ${nrcBig.filter(p => !p.note && p.v !== null).at(-1)!.x}`, v: fmtNum(nrcBig.filter(p => !p.note && p.v !== null).at(-1)!.v) }] : [])] })}
-  ${chartPanel({ id: "enforcement", kicker: "EPA ECHO", title: "Formal enforcement actions, by year", sub: "Orders, consent agreements and penalty actions by EPA and the Louisiana Department of Environmental Quality, as listed in ECHO.", pts: ePts, unit: "actions", side: [...compare(ePts, n => fmtNum(n), "Actions"), ...compare(ePen, n => fmtMoney(n), "Penalties listed").slice(0, 1)] })}
+  ${chartPanel({ id: "spills", kicker: "National Response Center", title: "Spill and release reports, by year", sub: "Reports of oil and chemical spills phoned in to the NRC for the river parishes. Initial caller reports; the NRC does not verify them. The lighter bar is the current year so far.", pts: nrcPts, unit: "reports", side: [...compare(nrcPts, n => fmtNum(n), "Reports"), ...(nrcBig.filter(p => !p.note && p.v !== null).at(-1) ? [{ k: `Said 100+ gallons reached water, ${nrcBig.filter(p => !p.note && p.v !== null).at(-1)!.x}`, v: fmtNum(nrcBig.filter(p => !p.note && p.v !== null).at(-1)!.v) }] : [])] })}
+  ${chartPanel({ id: "enforcement", kicker: "EPA ECHO", title: "Formal enforcement actions, by year", sub: "Orders, consent agreements and penalty actions by EPA and the Louisiana Department of Environmental Quality, as listed in ECHO. The lighter bar is the current year so far.", pts: ePts, unit: "actions", side: [...compare(ePts, n => fmtNum(n), "Actions"), ...compare(ePen, n => fmtMoney(n), "Penalties listed").slice(0, 1)] })}
   ${panel({ kicker: "Latest", title: "Recent notable records", sub: `Large reported increases, penalties of $10,000 or more, and spill reports of 100+ gallons reaching water. <a href="/about#notable">How "notable" is defined</a>.`, body: feedList(notable.rows) + `<div class="cta"><a class="more" href="/records?notable=1">All notable records →</a><a class="more" href="/records">Every record →</a></div>` })}`;
   return page({ title: `${SITE}: pollution, spill and enforcement records on the lower Mississippi`, path: "/", hero, body,
     description: "Charts and records of toxic releases, spills and enforcement actions reported to EPA and the National Response Center for the Louisiana river parishes from Baton Rouge to the Gulf." });
@@ -102,7 +104,7 @@ export async function facilityPage(trifd: string, reqPath: string): Promise<{ re
   const formal = echo.filter(a => a.kind === "formal"), pen = formal.reduce((s, a) => s + (Number(a.penalty) || 0), 0);
   const chemRows = chems.slice(0, 12).map(c => { const h = c.hist as any[]; const last = h.at(-1);
     const pts = yearSeries(h.map(x => ({ year: x.year, v: x.air + x.water })), "v", lo, hi);
-    return `<li><span class="n"></span><div class="what"><a class="c" href="${esc(recordPath("tri", last.doc, [softCase(i.facility_name), c.chemical, String(last.year)]))}">${esc(c.chemical)}</a>
+    return `<li><span class="n"></span><div class="what"><a class="c" href="${esc(recordPath("tri", last.doc, [softCase(i.facility_name), c.chemical, String(last.year)]))}" title="${esc(c.chemical)}">${esc(chemShort(c.chemical))}</a>
       <div class="f">${last.year}: ${fmtNum(last.air, 0)} to air, ${fmtNum(last.water, 0)} to water${(c.unit || "").toLowerCase().startsWith("gram") ? " (grams)" : ""}</div></div>
       <div class="num"><b>${fmtNum(last.air + last.water, 0)} ${(c.unit || "").toLowerCase().startsWith("gram") ? "g" : "lb"}</b><span>air + water, ${last.year}</span></div><div class="sp">${spark(pts, c.chemical)}</div></li>`; }).join("");
   const body = `<div class="crumb"><a href="/facilities">Companies</a> › ${esc(PARISH_LABEL(i.parish))}</div>
