@@ -18,7 +18,7 @@ export const indexable = (path: string) => INDEXING || (INDEX_TOPICS && (TOPIC_P
 
 export const SOURCE_LABEL: Record<string, string> = { tri: "EPA TRI", echo: "EPA ECHO", nrc: "NRC" };
 const RECORD_TYPE: Record<string, string> = {
-  tri: "Annual release report (company-reported)",
+  tri: "Annual release report (facility-reported estimates)",
   echo: "Enforcement record",
   nrc: "Spill/release report (initial caller report, unverified)",
 };
@@ -115,7 +115,7 @@ footer{background:var(--navy);color:rgba(255,255,255,.72);font-size:.88rem;paddi
 `;
 
 const LOGO = `<svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="6" fill="#257de0"/><path d="M4 15c2.5-3 5-3 7.5 0s5 3 7.5 0 3-2 3-2" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M4 9.5c2.5-3 5-3 7.5 0s5 3 7.5 0" stroke="#9dc8f7" stroke-width="2" fill="none" stroke-linecap="round"/></svg>`;
-const NAV: [string, string][] = [["/", "Overview"], ["/dow-hahnville-1-4-dioxane", "Dow 1,4-dioxane"], ["/facilities", "Companies"], ["/parishes", "Parishes"], ["/records", "All records"], ["/about", "About"]];
+const NAV: [string, string][] = [["/", "Overview"], ["/dow-hahnville-1-4-dioxane", "Dow 1,4-dioxane"], ["/facilities", "Facilities"], ["/parishes", "Parishes"], ["/records", "All records"], ["/about", "About"]];
 
 export function page(o: { title: string; description?: string; path: string; body: string; jsonld?: object | object[]; fullTitle?: boolean; hero?: string }) {
   const robots = indexable(o.path) ? "index,follow,max-snippet:-1" : "noindex,nofollow";
@@ -132,7 +132,7 @@ ${(Array.isArray(o.jsonld) ? o.jsonld : o.jsonld ? [o.jsonld] : []).map(j => `<s
 <nav aria-label="Main">${NAV.map(([h, l]) => `<a href="${h}"${on(h) ? ' class="on" aria-current="page"' : ""}>${l}</a>`).join("")}</nav></div></header>
 ${o.hero ? `<section class="hero"><div class="wrap">${o.hero}</div></section>` : ""}
 <main><div class="wrap">${/class="(panel|grid|tiles)/.test(o.body) ? o.body : `<article class="panel">${o.body}</article>`}</div></main>
-<footer><div class="wrap cols"><div><b>${SITE}</b>Government records on pollution, spills and enforcement along the Mississippi River from Baton Rouge to the Gulf. Every record links to its source. TRI figures are reported by the companies; NRC reports are initial caller reports and are not verified.</div>
+<footer><div class="wrap cols"><div><b>${SITE}</b>Public government records on chemical releases, spills and enforcement along the Mississippi River from Baton Rouge to the Gulf, shown as the sources list them. Every record links to its source. TRI figures are estimates reported by the facilities; NRC reports are initial caller reports and are not verified; an ECHO listing is an agency action, not a court finding. Information is provided as is and may contain errors; check the linked source before relying on it. Appearing on this site does not mean any company or person did anything wrong.</div>
 <div><b>Sources</b>EPA Toxics Release Inventory · EPA ECHO · National Response Center<br><a href="/about">How this site works</a></div></div></footer>${CHART_JS}
 </body></html>`;
 }
@@ -144,14 +144,14 @@ const badges = (kind: string, parish: string | null, extra: string[] = []) =>
 export function feedList(rows: FeedRow[]) {
   if (!rows.length) return `<p>No records match these filters.</p>`;
   return `<ul class="feed">${rows.map(r => `<li><a class="h" href="${esc(feedPath(r))}">${esc(headline(r))}</a>
-    <div class="meta"><span class="badge ${r.kind}">${SOURCE_LABEL[r.kind]}</span> ${r.kind === "tri" ? `Reporting year ${esc(r.e)}` : fmtDate(r.d)} · ${esc(PARISH_LABEL(r.parish))}${r.kind === "tri" ? " · company-reported" : r.kind === "nrc" ? " · unverified caller report" : ""}${r.kind === "echo" && r.c === "formal" && r.e ? ` · Penalty listed: ${fmtMoney(r.e)}` : ""}</div></li>`).join("")}</ul>`;
+    <div class="meta"><span class="badge ${r.kind}">${SOURCE_LABEL[r.kind]}</span> ${r.kind === "tri" ? `Reporting year ${esc(r.e)}` : fmtDate(r.d)} · ${esc(PARISH_LABEL(r.parish))}${r.kind === "tri" ? " · facility-reported" : r.kind === "nrc" ? " · unverified caller report" : ""}${r.kind === "echo" && r.c === "formal" && r.e ? ` · Penalty listed: ${fmtMoney(r.e)}` : ""}</div></li>`).join("")}</ul>`;
 }
 
 export function notableToggle(f: Filters, basePath: string) {
   const u = new URLSearchParams(); if (f.source) u.set("source", f.source); if (f.parish && basePath === "/records") u.set("parish", parishSlug(f.parish));
   if (f.year) u.set("year", String(f.year)); if (f.water) u.set("water", f.water); if (f.q) u.set("q", f.q);
   const all = u.toString(); u.set("notable", "1"); const nb = u.toString();
-  return `<div class="toggle"><a href="${esc(basePath + "?" + nb)}" class="${f.notable ? "on" : ""}">Notable only</a><a href="${esc(basePath + (all ? "?" + all : ""))}" class="${f.notable ? "" : "on"}">Everything</a></div>`;
+  return `<div class="toggle"><a href="${esc(basePath + "?" + nb)}" class="${f.notable ? "on" : ""}">Above size thresholds</a><a href="${esc(basePath + (all ? "?" + all : ""))}" class="${f.notable ? "" : "on"}">Everything</a></div>`;
 }
 export function filtersForm(f: Filters, parishes: string[], bodies: { name: string; n: number }[], action = "/records") {
   const opt = (v: string, label: string, cur: string | undefined) => `<option value="${esc(v)}"${cur === v ? " selected" : ""}>${esc(label)}</option>`;
@@ -192,8 +192,8 @@ export function triPage(d: any, path: string) {
   const h = headline({ kind: "tri", rid: r.doc_ctrl_num, d: null, parish: r.parish, subject: r.facility_name, a: r.chemical, b: r.onsite_total === null ? null : String(r.onsite_total), c: u, e: String(r.year), waterbody: null });
   const where = [softCase(r.city), r.parish ? PARISH_LABEL(r.parish) : null].filter(Boolean).join(", ");
   const summary = `${esc(fac)}${where ? ` (${esc(where)})` : ""} reported to the EPA Toxics Release Inventory that it released ${fmtNum(r.onsite_total)} ${unitWord(u, Number(r.onsite_total))} of ${esc(r.chemical)} on site in ${r.year}. `
-    + `Of that, the company reported ${fmtNum(air)} ${unitWord(u, air)} to air and ${fmtNum(r.water)} ${unitWord(u, Number(r.water))} to water. `
-    + `TRI figures are filed and certified by the company, not measured by EPA.`;
+    + `Of that, the facility reported ${fmtNum(air)} ${unitWord(u, air)} to air and ${fmtNum(r.water)} ${unitWord(u, Number(r.water))} to water. `
+    + `TRI figures are estimates filed and certified by the facility, not measured by EPA.`;
   const flags = [r.carcinogen ? "TRI carcinogen flag: yes" : null, r.pbt ? "TRI PBT flag: yes" : null, r.pfas ? "TRI PFAS flag: yes" : null].filter(Boolean) as string[];
   const hist = d.history as any[]; const lo = Number(d.range?.lo), hi = Number(d.range?.hi);
   const byYear = new Map(hist.map(x => [Number(x.year), x]));
@@ -209,19 +209,19 @@ export function triPage(d: any, path: string) {
     ["Underground injection", qty(r.underground, u)], ["Total on-site release", qty(r.onsite_total, u)], ["Off-site transfers", qty(r.offsite_total, u)],
     ["Industry sector", esc(r.industry_sector || "not listed")], ["Form type", esc(r.form_type || "not listed")], ["TRI document control number", esc(r.doc_ctrl_num)], ["TRI facility ID", esc(r.trifd)],
   ])}
-  ${flags.length ? `<p class="note">Flags are EPA's TRI data fields. The carcinogen flag marks chemicals that TRI lists as OSHA carcinogens; PBT marks persistent, bioaccumulative and toxic chemicals. See <a href="https://www.epa.gov/toxics-release-inventory-tri-program/tri-basic-data-files-guide" rel="nofollow">EPA's TRI Basic Data Files guide</a>.</p>` : ""}
+  ${flags.length ? `<p class="note">These flags are fields in EPA's TRI data for this chemical, shown as EPA publishes them. They describe the chemical's classification in TRI, not the effect of this release. See <a href="https://www.epa.gov/toxics-release-inventory-tri-program/tri-basic-data-files-guide" rel="nofollow">EPA's TRI Basic Data Files guide</a>.</p>` : ""}
   <h2>This facility's reports for ${esc(r.chemical)}, by year</h2>
   <table><thead><tr><th>Year</th><th class="n">Air (${unitWord(u)})</th><th class="n">Water</th><th class="n">Total on-site</th><th>Document control no.</th></tr></thead><tbody>${histRows.join("")}</tbody></table>
-  <p class="note">Method: figures from each TRI form this facility filed for this chemical, as published in EPA's TRI Basic Data Files for Louisiana (${lo}–${hi}). Air is fugitive plus stack air. Company-reported.</p>
+  <p class="note">Method: figures from each TRI form this facility filed for this chemical, as published in EPA's TRI Basic Data Files for Louisiana (${lo}–${hi}). Air is fugitive plus stack air. Facility-reported estimates; changes between years can reflect production, estimation method or reporting.</p>
   <h2>Source documents</h2>${sources([
     { href: `https://data.epa.gov/efservice/tri_reporting_form/doc_ctrl_num/${encodeURIComponent(r.doc_ctrl_num)}/JSON`, label: `EPA Envirofacts: TRI reporting form ${r.doc_ctrl_num}`, note: `(reporting year ${r.year})` },
     { href: `https://data.epa.gov/efservice/tri_release_qty/doc_ctrl_num/${encodeURIComponent(r.doc_ctrl_num)}/JSON`, label: `EPA Envirofacts: release quantities for form ${r.doc_ctrl_num}` },
     { href: `https://data.epa.gov/efservice/downloads/tri/mv_tri_basic_download/${r.year}_LA/csv`, label: `EPA TRI Basic Data File, Louisiana, ${r.year} (CSV)` },
     ...(r.frs_id ? [{ href: `https://echo.epa.gov/detailed-facility-report?fid=${encodeURIComponent(r.frs_id)}`, label: `EPA ECHO Detailed Facility Report (FRS ID ${r.frs_id})` }] : []),
   ])}
-  ${d.echo.length ? `<h2>Enforcement records for this facility in EPA ECHO</h2><ul>${d.echo.map((a: any) => `<li><a href="${esc(recordPath("echo", a.id, [softCase(a.name), a.action_type, isoDate(a.action_date)]))}">${esc(fmtDate(a.action_date))}: ${esc(softCase(a.action_type) || echoKindWord(a.kind))} (${esc(a.statute || "")})</a>${a.kind === "formal" ? ` <span class="note">penalty listed: ${fmtMoney(a.penalty)}</span>` : ""}</li>`).join("")}</ul>` : ""}
+  ${d.echo.length ? `<h2>Enforcement listings for this facility in EPA ECHO</h2><ul>${d.echo.map((a: any) => `<li><a href="${esc(recordPath("echo", a.id, [softCase(a.name), a.action_type, isoDate(a.action_date)]))}">${esc(fmtDate(a.action_date))}: ${esc(softCase(a.action_type) || echoKindWord(a.kind))} (${esc(a.statute || "")})</a>${a.kind === "formal" ? ` <span class="note">penalty listed: ${fmtMoney(a.penalty)}</span>` : ""}</li>`).join("")}</ul>` : ""}
   ${d.sameYear.length ? `<h2>Other chemicals this facility reported for ${r.year}</h2><ul>${d.sameYear.map((x: any) => `<li><a href="${esc(recordPath("tri", x.doc_ctrl_num, [fac, x.chemical, String(r.year)]))}">${esc(x.chemical)}</a> <span class="note">${fmtNum(x.onsite_total)} ${unitWord(x.unit)} on site</span></li>`).join("")}</ul>` : ""}
-  <h2>What this record does not show</h2><div class="box"><p>TRI reports cover releases the company estimated and reported for the year. They are not monitoring results and do not show concentrations in air, water or drinking water. The newest TRI reporting year loaded on this site is ${hi}; EPA publishes each year's TRI data the following year.</p></div>`;
+  <h2>What this record does not show</h2><div class="box"><p>TRI reports cover releases the facility estimated and reported for the year. They are not monitoring results and do not show concentrations in air, water or drinking water. The newest TRI reporting year loaded on this site is ${hi}; EPA publishes each year's TRI data the following year.</p></div>`;
   return page({ title: h, description: summary.replace(/<[^>]+>/g, "").slice(0, 300), path, body, jsonld: ld(h, `${r.year}-12-31`, summary.replace(/<[^>]+>/g, ""), path) });
 }
 
@@ -245,8 +245,8 @@ export function echoPage(d: any, path: string) {
     { href: "https://edms.deq.louisiana.gov/", label: "LDEQ Electronic Document Management System (search by facility for state documents)" },
   ])}
   ${d.others.length ? `<h2>Other ECHO records for this facility</h2><ul>${d.others.map((a: any) => `<li><a href="${esc(recordPath("echo", a.id, [fac, a.action_type, isoDate(a.action_date)]))}">${esc(fmtDate(a.action_date))}: ${esc(softCase(a.action_type) || echoKindWord(a.kind))} (${esc(a.statute || "")})</a>${a.kind === "formal" ? ` <span class="note">penalty listed: ${fmtMoney(a.penalty)}</span>` : ""}</li>`).join("")}</ul>` : ""}
-  ${d.tri.length ? `<h2>TRI reports from this facility</h2><ul>${d.tri.map((x: any) => `<li><a href="${esc(recordPath("tri", x.doc_ctrl_num, [fac, x.chemical, String(x.year)]))}">${x.year}: ${esc(x.chemical)}</a> <span class="note">${fmtNum(x.onsite_total)} ${unitWord(x.unit)} on site (company-reported)</span></li>`).join("")}</ul>` : ""}
-  <h2>What this record does not show</h2><div class="box"><p>ECHO lists the date, statute, agency, action type and any penalty. It does not include the enforcement document or say what the action was about. For state-led actions the document is generally filed in LDEQ's document system under the facility. A listing here is not a finding beyond what the action type states.</p></div>`;
+  ${d.tri.length ? `<h2>TRI reports from this facility</h2><ul>${d.tri.map((x: any) => `<li><a href="${esc(recordPath("tri", x.doc_ctrl_num, [fac, x.chemical, String(x.year)]))}">${x.year}: ${esc(x.chemical)}</a> <span class="note">${fmtNum(x.onsite_total)} ${unitWord(x.unit)} on site (facility-reported)</span></li>`).join("")}</ul>` : ""}
+  <h2>What this record does not show</h2><div class="box"><p>ECHO lists the date, statute, agency, action type and any penalty. It does not include the enforcement document or say what the action was about. For state-led actions the document is generally filed in LDEQ's document system under the facility. An ECHO listing records an agency enforcement step; it is not by itself a finding that a law was violated, and the facility may have contested or resolved it. Legal status is only what the action type and the underlying document state.</p></div>`;
   return page({ title: h, description: summary.replace(/<[^>]+>/g, "").slice(0, 300), path, body, jsonld: ld(h, isoDate(r.action_date), summary.replace(/<[^>]+>/g, ""), path) });
 }
 

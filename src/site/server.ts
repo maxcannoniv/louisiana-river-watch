@@ -73,7 +73,7 @@ async function route(req: Request): Promise<Response> {
     const { f, rows, total, form } = await feedFor(u);
     const title = f.parish ? `All records: ${PARISH_LABEL(f.parish)}` : "All records";
     return html(page({ title, path: "/records", description: "Every EPA and National Response Center record on this site for the Louisiana river parishes, newest first, each linked to its source.",
-      body: `<h1>All records</h1><p class="lead">Every record on the site, newest first. "Notable" keeps only large reported increases, penalties of $10,000 or more, and spill reports of 100+ gallons reaching water (<a href="/about#notable">rule</a>).</p>${notableToggle(f, "/records")}${form}<section class="panel">${feedList(rows)}${pager(f, total, "/records")}</section>` }));
+      body: `<h1>All records</h1><p class="lead">Every record on the site, newest first. "Above size thresholds" keeps only reported TRI increases of 1,000+ lb to water or 10,000+ lb to air, listed penalties of $10,000 or more, and NRC reports where the caller said 100+ gallons reached water (<a href="/about#size">how this works</a>). Size is not a measure of harm or of anyone's conduct.</p>${notableToggle(f, "/records")}${form}<section class="panel">${feedList(rows)}${pager(f, total, "/records")}</section>` }));
   }
   if (path === "/facilities") return html(await bp.facilities(u));
   let fm = /^\/facilities\/([0-9A-Z]+)(?:-[a-z0-9-]*)?$/.exec(path);
@@ -89,8 +89,8 @@ async function route(req: Request): Promise<Response> {
     const parish = slugParish(m[1]); if (!(await lookups()).list.includes(parish)) return notFound();
     const base = `/parishes/${m[1]}`;
     const [{ f, rows, total, form }, overview] = await Promise.all([feedFor(u, base, parish), bp.parishOverview(parish)]);
-    return html(page({ title: `${PARISH_LABEL(parish)}: environmental records`, path: base, description: `Reported toxic releases, spill reports and enforcement actions for ${PARISH_LABEL(parish)}, Louisiana, by year, from EPA and National Response Center records.`,
-      body: `<div class="crumb"><a href="/parishes">Parishes</a></div><h1>${esc(PARISH_LABEL(parish))}</h1><p class="lead">Toxic releases, spill reports and enforcement actions recorded for ${esc(PARISH_LABEL(parish))}.</p>${overview}<section class="panel"><div class="kicker">Records</div><h2>Every record for this parish</h2>${notableToggle(f, base)}${form}${feedList(rows)}${pager(f, total, base)}</section>` }));
+    return html(page({ title: `${PARISH_LABEL(parish)}: environmental records`, path: base, description: `Reported chemical releases, spill reports and enforcement listings for ${PARISH_LABEL(parish)}, Louisiana, by year, from EPA and National Response Center records.`,
+      body: `<div class="crumb"><a href="/parishes">Parishes</a></div><h1>${esc(PARISH_LABEL(parish))}</h1><p class="lead">Reported chemical releases, spill reports and enforcement listings recorded for ${esc(PARISH_LABEL(parish))}.</p>${overview}<section class="panel"><div class="kicker">Records</div><h2>Every record for this parish</h2>${notableToggle(f, base)}${form}${feedList(rows)}${pager(f, total, base)}</section>` }));
   }
 
   m = /^\/records\/(tri|echo|nrc)\/([0-9a-f]+)(?:-[a-z0-9-]*)?$/.exec(path);
@@ -110,25 +110,32 @@ async function route(req: Request): Promise<Response> {
     const runs = await db.lastRuns();
     const fresh = runs.map((r: any) => `<li>${esc(r.source.toUpperCase())}: last loaded ${esc(fmtDate(r.finished_at))}</li>`).join("");
     return html(page({ title: "About the data", path, description: "Where River Watch records come from and how they are shown.", body: `<h1>About the data</h1>
-<p>${SITE} publishes government records about pollution, permits, enforcement and spills along the Mississippi River in Louisiana, from East Baton Rouge Parish to Plaquemines Parish. The goal is to make these public records easy to find and read. The site reports what the records say and links to each one. It does not add opinion.</p>
+<p>${SITE} publishes public government records about chemical releases, spills and enforcement along the Mississippi River in Louisiana, from East Baton Rouge Parish to Plaquemines Parish. The goal is to make these public records easy to find and read. The site reports what the records say and links to each one. It does not add opinion.</p>
 <h2>Sources</h2><ul>
-<li><strong>EPA Toxics Release Inventory (TRI).</strong> Annual reports that facilities file with EPA on releases of listed chemicals. The figures are estimated and certified by the company, not measured by EPA. Loaded from EPA's TRI Basic Data Files for Louisiana, 2020 onward.</li>
-<li><strong>EPA Enforcement and Compliance History Online (ECHO).</strong> Notices and formal enforcement actions by EPA and the Louisiana Department of Environmental Quality, with dates, statutes and penalties. ECHO does not include the documents themselves.</li>
-<li><strong>National Response Center (NRC).</strong> Reports of oil and chemical spills and releases, as first phoned or filed in by callers. They are not verified. The caller's free-text description is not shown here because it can include personal information.</li>
+<li><strong>EPA Toxics Release Inventory (TRI).</strong> Annual reports that facilities file with EPA on releases of listed chemicals. The figures are estimated and certified by the facility, not measured by EPA. Loaded from EPA's TRI Basic Data Files for Louisiana, 2020 onward.</li>
+<li><strong>EPA Enforcement and Compliance History Online (ECHO).</strong> Notices and formal enforcement actions by EPA and the Louisiana Department of Environmental Quality, with dates, statutes and penalties as ECHO lists them. ECHO does not include the documents themselves. A listing records an agency enforcement step; it is not by itself a finding that a law was violated.</li>
+<li><strong>National Response Center (NRC).</strong> Reports of oil and chemical incidents, as first phoned or filed in by callers. They are not verified, and some describe incidents with no release. The caller's free-text description is not shown here because it can include personal information.</li>
 </ul>
 <h2>How records are shown</h2><ul>
 <li>Every figure is shown as the source lists it, with the source named and linked. Legal status uses the record's own words.</li>
 <li>Names are shown with capitalization softened for reading; spelling is as the record has it.</li>
 <li>Comparisons, such as a facility's reports across years, are computed from the records and shown with the method.</li>
 <li>A record appearing here is not a finding by this site.</li>
-<li>Corrections are made promptly and noted on the page with the date.</li></ul>
-<h2 id="notable">What "notable" means</h2><p>To separate large events from routine paperwork, the site marks a record as notable when it meets one of these rules, computed from the record itself:</p><ul>
+<li>Corrections are noted on the page with the date.</li></ul>
+<h2 id="size">Size thresholds</h2><span id="notable"></span><p>To separate large amounts from routine paperwork, the "Above size thresholds" view keeps records that meet one of these rules, computed from the record itself:</p><ul>
 <li><strong>TRI:</strong> a facility's reported releases of a chemical rose from the year before by at least 1,000 pounds to water or 10,000 pounds to air, and at least doubled (or there was no release reported the year before).</li>
 <li><strong>ECHO:</strong> a formal enforcement action with a listed penalty of $10,000 or more.</li>
 <li><strong>NRC:</strong> the caller reported that at least 100 gallons (or 3 barrels, or 1,000 pounds) of material reached water.</li></ul>
-<p>"Notable" describes size only. It is not a finding about harm or about anyone's conduct.</p>
+<p>These thresholds describe reported size only. They are not a finding about harm, risk, compliance or anyone's conduct.</p>
 <h2>Coverage</h2><p>East Baton Rouge, West Baton Rouge, Iberville, Ascension, St. James, St. John the Baptist, St. Charles, Jefferson, Orleans, St. Bernard and Plaquemines parishes. Records go back about five years and are refreshed daily from the sources.</p>
-${fresh ? `<ul>${fresh}</ul>` : ""}` }));
+${fresh ? `<ul>${fresh}</ul>` : ""}
+<h2 id="disclaimer">Accuracy and limits</h2><ul>
+<li>Information on this site is taken from public government sources and provided as is, without warranty. It may contain errors from the source or from processing here, and sources revise their data. Check the linked source record before relying on any figure.</li>
+<li>TRI figures are the facilities' own estimates. Changes between years can reflect changes in production, estimation method or reporting, not only in releases.</li>
+<li>NRC reports are unverified initial reports.</li>
+<li>ECHO listings are agency actions as recorded in ECHO, not court findings.</li>
+<li>Appearing on this site, in a ranking or above a size threshold does not mean that any company or person did anything wrong or caused harm.</li>
+<li>Nothing on this site is legal, medical or health advice.</li></ul>` }));
   }
   return notFound();
 }
