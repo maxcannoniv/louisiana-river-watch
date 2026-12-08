@@ -146,16 +146,17 @@ export async function echoTrend(parish?: string) {
     AND ${parish ? "f.parish = $1" : `f.parish IN ${SCOPE}`} GROUP BY 1 ORDER BY 1`, parish ? [parish] : []);
 }
 // Largest increases in air + water releases between the two latest TRI years, by facility and chemical.
-export async function topIncreases(limit = 6, parish?: string) {
+export async function topIncreases(limit = 6, parish?: string, medium: "water" | "air" | "both" = "both") {
+  const m = (a: string) => (medium === "both" ? `(${a}.air + ${a}.water)` : `${a}.${medium}`);
   return await sql.unsafe(`WITH yrs AS (SELECT max(year) y FROM tri_releases),
     fc AS (SELECT trifd, max(facility_name) facility_name, max(parish) parish, max(frs_id) frs_id, chemical, year, max(unit) unit,
              sum(coalesce(fugitive_air,0)+coalesce(stack_air,0)) air, sum(coalesce(water,0)) water, max(doc_ctrl_num) doc
            FROM tri_releases WHERE ${parish ? "parish = $2" : `parish IN ${SCOPE}`} AND ${LB} GROUP BY trifd, chemical, year)
     SELECT c.trifd, c.facility_name, c.parish, c.chemical, c.year, c.doc, c.air, c.water, coalesce(p.air,0) prev_air, coalesce(p.water,0) prev_water, p.year IS NULL no_prev,
-      (c.air + c.water) - coalesce(p.air + p.water, 0) change,
-      (SELECT json_agg(json_build_object('year', h.year, 'v', h.air + h.water) ORDER BY h.year) FROM fc h WHERE h.trifd=c.trifd AND h.chemical=c.chemical) hist
+      ${m('c')} - coalesce(${m('p')}, 0) change,
+      (SELECT json_agg(json_build_object('year', h.year, 'v', ${m('h')}) ORDER BY h.year) FROM fc h WHERE h.trifd=c.trifd AND h.chemical=c.chemical) hist
     FROM fc c LEFT JOIN fc p ON p.trifd=c.trifd AND p.chemical=c.chemical AND p.year=c.year-1
-    WHERE c.year = (SELECT y FROM yrs) ORDER BY change DESC NULLS LAST LIMIT $1`, parish ? [limit, parish] : [limit]);
+    WHERE c.year = (SELECT y FROM yrs) AND ${m('c')} - coalesce(${m('p')}, 0) > 0 ORDER BY change DESC NULLS LAST LIMIT $1`, parish ? [limit, parish] : [limit]);
 }
 export async function topFacilities(limit = 25, parish?: string) {
   return await sql.unsafe(`WITH y AS (SELECT max(year) y FROM tri_releases)
