@@ -247,22 +247,29 @@ export async function measures(parish?: string) {
 export async function facilityInspections(frs: string) {
   return await sql`SELECT insp_date, program, insp_type, agency, source_id, outcome FROM echo_inspections WHERE registry_id = ${frs} ORDER BY insp_date DESC, program`.catch(() => []);
 }
-// LDEQ EDMS document listings for a facility, through LDEQ sites (AIs) that share a permit ID with its ECHO record.
-// Listings only (date, type, description as LDEQ lists them, link to LDEQ); staff names are never stored.
+// LDEQ EDMS document listings for a facility: LDEQ sites (AIs) whose alternate IDs include the facility's TRI ID.
+// Only document kinds that are about the facility's conduct or permits (no manifests, DMRs, mail, fees).
+// LDEQ's free-text descriptions are NOT returned: they can name people. Only reference numbers are extracted from them.
+export const LDEQ_KEEP = `((d.document_type='Reports' AND d.document_subtype IN ('Incident','Inspection','Noncompliance','Below Reportable Quantity Event','Assessment/Investigation'))
+  OR (d.document_type='Permits' AND d.document_subtype IN ('Final Permit','Draft Permit','Public Notice','Application'))
+  OR d.document_type='Compliance' OR (d.document_type='Legal' AND d.document_subtype IN ('Settlement','Order')))`;
 const ldeqCache = new Map<string, { at: number; v: any }>();
-export async function facilityLdeqDocs(frs: string) {
-  const hit = ldeqCache.get(frs); if (hit && Date.now() - hit.at < 3600_000) return hit.v;
-  const v = await facilityLdeqDocsRaw(frs); ldeqCache.set(frs, { at: Date.now(), v }); return v;
+export async function facilityLdeqDocs(trifd: string) {
+  const hit = ldeqCache.get(trifd); if (hit && Date.now() - hit.at < 3600_000) return hit.v;
+  const v = await facilityLdeqDocsRaw(trifd); ldeqCache.set(trifd, { at: Date.now(), v }); return v;
 }
-async function facilityLdeqDocsRaw(frs: string) {
-  const ais = await sql`SELECT DISTINCT l.ai, a.name, string_agg(DISTINCT l.matched_value, ', ') ids FROM edms_echo_links l JOIN edms_ais a USING (ai)
-    WHERE l.registry_id = ${frs} GROUP BY l.ai, a.name ORDER BY l.ai`.catch(() => []);
+const REF = /\b(?:[A-Z]{2}(?:-[A-Z]{1,3}(?:\/[A-Z]{1,3})?)+-\d{2}-\d{3,5}[A-Z]?|T[ #-]*\d{6})\b/g;
+export function ldeqRefs(desc: string | null): string[] {
+  return [...new Set([...(desc || "").toUpperCase().matchAll(REF)].map(m => m[0].replace(/^T[ #-]*(\d{6})$/, "T-$1")))].slice(0, 3);
+}
+async function facilityLdeqDocsRaw(trifd: string) {
+  const ais = await sql`SELECT ai, name FROM edms_ais WHERE ${trifd} = ANY(alternate_ids) ORDER BY ai`.catch(() => []);
   if (!ais.length) return { ais: [], docs: [], total: 0 };
   const list = ais.map((a: any) => Number(a.ai));
-  const docs = await sql`SELECT id, document_date, document_type, document_subtype, description, pages, url FROM edms_documents
-    WHERE ai_numbers && ${list}::int[] ORDER BY document_date DESC NULLS LAST, id DESC LIMIT 60`.catch(() => []);
-  const [c] = await sql`SELECT count(*)::int n FROM edms_documents WHERE ai_numbers && ${list}::int[]`.catch(() => [{ n: 0 }]);
-  return { ais, docs, total: c?.n || 0 };
+  const docs = await sql.unsafe(`SELECT d.id, d.document_date, d.document_type, d.document_subtype, d.description, d.pages, d.url FROM edms_documents d
+    WHERE d.ai_numbers && $1::int[] AND ${LDEQ_KEEP} ORDER BY d.document_date DESC NULLS LAST, d.id DESC LIMIT 60`, [list]).catch(() => []);
+  const [c] = await sql.unsafe(`SELECT count(*)::int n FROM edms_documents d WHERE d.ai_numbers && $1::int[] AND ${LDEQ_KEEP}`, [list]).catch(() => [{ n: 0 }]);
+  return { ais, docs: docs.map((r: any) => ({ ...r, refs: ldeqRefs(r.description), description: undefined })), total: c?.n || 0 };
 }
 export async function facilityDmr(frs: string) {
   const ex = await sql`SELECT npdes_id, outfall, parameter, location_desc, period_end, limit_value, limit_unit, stat_base, value_type, dmr_value, exceedance_pct
