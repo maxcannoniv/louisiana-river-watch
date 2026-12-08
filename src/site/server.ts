@@ -40,6 +40,8 @@ async function feedFor(u: URL, basePath = "/records", fixedParish?: string) {
 
 async function route(req: Request): Promise<Response> {
   const u = new URL(req.url); const path = decodeURIComponent(u.pathname);
+  const host = (req.headers.get("host") || "").toLowerCase();
+  if (host.startsWith("www.") && path !== "/healthz") return Response.redirect(BASE + u.pathname + u.search, 301); // one canonical host
   if (path === "/healthz") { await sql`SELECT 1`; return new Response("ok"); }
   if (INDEXNOW_KEY && path === `/${INDEXNOW_KEY}.txt`) return new Response(INDEXNOW_KEY, { headers: headers("text/plain") });
   if (path === "/robots.txt") {
