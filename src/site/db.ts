@@ -1,13 +1,21 @@
 // Read-only queries for the site. Reads the tables the collector fills; never writes.
 import { sql } from "bun";
 
-export type Filters = { source?: string; parish?: string; year?: number; q?: string; water?: string; page: number };
+export type Filters = { source?: string; parish?: string; year?: number; q?: string; water?: string; notable?: boolean; page: number; limit?: number };
 export type FeedRow = {
   kind: "tri" | "echo" | "nrc"; rid: string; d: Date | null; parish: string | null; subject: string | null;
   a: string | null; b: string | null; c: string | null; e: string | null; waterbody: string | null;
 };
 export const PAGE_SIZE = 50;
 const SCOPE = `(SELECT parish FROM scope_parishes)`;
+// "Notable" rules. Shown on /about; keep the two in step.
+export const NOTABLE = {
+  tri: `EXISTS (SELECT 1 FROM flags_tri_yoy fl WHERE fl.trifd=t.trifd AND fl.chemical=t.chemical AND fl.year=t.year)`,
+  echo: `(a.kind='formal' AND coalesce(a.penalty,0) >= 10000)`,
+  nrc: `EXISTS (SELECT 1 FROM nrc_materials m WHERE m.seqnos=i.seqnos AND upper(m.reached_water) IN ('Y','YES','TRUE') AND (
+          (coalesce(m.unit_in_water,m.unit) ILIKE 'GALLON%' AND m.amount_in_water >= 100) OR (coalesce(m.unit_in_water,m.unit) ILIKE 'BARREL%' AND m.amount_in_water >= 3)
+          OR (coalesce(m.unit_in_water,m.unit) ILIKE 'POUND%' AND m.amount_in_water >= 1000)))`,
+};
 
 // Builds the feed UNION with positional parameters. Every user value goes through params, never into the text.
 function feedParts(f: Filters, params: unknown[]) {
@@ -21,6 +29,7 @@ function feedParts(f: Filters, params: unknown[]) {
     if (f.year) w.push(`t.year = ${p(f.year)}`);
     if (f.q) { const q = p(`%${f.q}%`); w.push(`(t.facility_name ILIKE ${q} OR t.chemical ILIKE ${q} OR t.parent_co ILIKE ${q})`); }
     if (water === "any") w.push(`coalesce(t.water,0) > 0`);
+    if (f.notable) w.push(NOTABLE.tri);
     parts.push(`SELECT 'tri' kind, t.doc_ctrl_num rid, make_date(t.year,12,31) d, t.parish, t.facility_name subject, t.chemical a,
       t.onsite_total::text b, t.unit c, t.year::text e, null::text waterbody FROM tri_releases t WHERE ${w.join(" AND ")}`);
   }
@@ -29,6 +38,7 @@ function feedParts(f: Filters, params: unknown[]) {
     if (f.parish) w.push(`f.parish = ${p(f.parish)}`);
     if (f.year) w.push(`extract(year FROM a.action_date) = ${p(f.year)}`);
     if (f.q) { const q = p(`%${f.q}%`); w.push(`(f.name ILIKE ${q} OR a.action_type ILIKE ${q})`); }
+    if (f.notable) w.push(NOTABLE.echo);
     parts.push(`SELECT 'echo' kind, a.id rid, a.action_date d, f.parish, f.name subject, a.action_type a, a.statute b, a.kind c, a.penalty::text e, null::text waterbody
       FROM echo_actions a JOIN echo_facilities f USING (registry_id) WHERE ${w.join(" AND ")}`);
   }
@@ -39,6 +49,7 @@ function feedParts(f: Filters, params: unknown[]) {
     if (f.q) { const q = p(`%${f.q}%`); w.push(`(i.nearest_city ILIKE ${q} OR i.incident_type ILIKE ${q} OR EXISTS (SELECT 1 FROM nrc_materials m WHERE m.seqnos=i.seqnos AND m.material ILIKE ${q}))`); }
     if (water === "any") w.push(`EXISTS (SELECT 1 FROM nrc_materials m WHERE m.seqnos=i.seqnos AND upper(m.reached_water) IN ('Y','YES','TRUE'))`);
     else if (water) w.push(`upper(trim(i.details->>'BODY_OF_WATER')) = ${p(water)}`);
+    if (f.notable) w.push(NOTABLE.nrc);
     parts.push(`SELECT 'nrc' kind, i.seqnos rid, i.incident_at::date d, i.parish, i.nearest_city subject, i.incident_type a,
       (SELECT string_agg(DISTINCT m.material, '; ') FROM nrc_materials m WHERE m.seqnos=i.seqnos) b, i.incident_cause c, null::text e,
       nullif(upper(trim(i.details->>'BODY_OF_WATER')),'') waterbody FROM nrc_incidents i WHERE ${w.join(" AND ")}`);
@@ -52,7 +63,7 @@ export async function feed(f: Filters): Promise<{ rows: FeedRow[]; total: number
   if (!parts.length) return { rows: [], total: 0 };
   const union = parts.join("\nUNION ALL\n");
   const [{ n }] = await sql.unsafe(`SELECT count(*)::int n FROM (${union}) u`, params);
-  const rows = await sql.unsafe(`SELECT * FROM (${union}) u ORDER BY d DESC NULLS LAST, kind, rid LIMIT ${PAGE_SIZE} OFFSET ${(Math.max(1, f.page) - 1) * PAGE_SIZE}`, params);
+  const rows = await sql.unsafe(`SELECT * FROM (${union}) u ORDER BY d DESC NULLS LAST, kind, rid LIMIT ${f.limit ?? PAGE_SIZE} OFFSET ${(Math.max(1, f.page) - 1) * PAGE_SIZE}`, params);
   return { rows: rows as FeedRow[], total: n };
 }
 
@@ -115,4 +126,59 @@ export async function sitemapIds() {
   return await sql`SELECT 'tri' kind, doc_ctrl_num rid, facility_name s, chemical a, year::text e FROM tri_releases WHERE parish IN (SELECT parish FROM scope_parishes)
     UNION ALL SELECT 'echo', a.id, f.name, a.action_type, a.action_date::text FROM echo_actions a JOIN echo_facilities f USING (registry_id) WHERE f.parish IN (SELECT parish FROM scope_parishes)
     UNION ALL SELECT 'nrc', seqnos, nearest_city, incident_type, report_year::text FROM nrc_incidents WHERE parish IN (SELECT parish FROM scope_parishes)`;
+}
+
+// ---------- big picture ----------
+const LB = `coalesce(unit,'Pounds') ILIKE 'pound%'`;
+export async function triTrend(parish?: string) {
+  return await sql.unsafe(`SELECT year, count(DISTINCT trifd)::int facilities, sum(coalesce(fugitive_air,0)+coalesce(stack_air,0)) FILTER (WHERE ${LB}) air,
+    sum(water) FILTER (WHERE ${LB}) water, sum(onsite_total) FILTER (WHERE ${LB}) onsite FROM tri_releases
+    WHERE ${parish ? "parish = $1" : `parish IN ${SCOPE}`} GROUP BY year ORDER BY year`, parish ? [parish] : []);
+}
+export async function nrcTrend(parish?: string) {
+  return await sql.unsafe(`SELECT extract(year FROM incident_at)::int AS year, count(*)::int reports, count(*) FILTER (WHERE ${NOTABLE.nrc})::int notable, max(incident_at) last
+    FROM nrc_incidents i WHERE incident_at IS NOT NULL AND ${parish ? "parish = $1" : `parish IN ${SCOPE}`} GROUP BY 1 ORDER BY 1`, parish ? [parish] : []);
+}
+export async function echoTrend(parish?: string) {
+  return await sql.unsafe(`SELECT extract(year FROM a.action_date)::int AS year, count(*) FILTER (WHERE a.kind='formal')::int formal,
+    sum(coalesce(a.penalty,0)) FILTER (WHERE a.kind='formal') penalties, count(*) FILTER (WHERE ${NOTABLE.echo})::int notable, max(a.action_date) last
+    FROM echo_actions a JOIN echo_facilities f USING (registry_id) WHERE a.action_date IS NOT NULL AND a.action_date >= date '2022-01-01'
+    AND ${parish ? "f.parish = $1" : `f.parish IN ${SCOPE}`} GROUP BY 1 ORDER BY 1`, parish ? [parish] : []);
+}
+// Largest increases in air + water releases between the two latest TRI years, by facility and chemical.
+export async function topIncreases(limit = 6, parish?: string) {
+  return await sql.unsafe(`WITH yrs AS (SELECT max(year) y FROM tri_releases),
+    fc AS (SELECT trifd, max(facility_name) facility_name, max(parish) parish, max(frs_id) frs_id, chemical, year, max(unit) unit,
+             sum(coalesce(fugitive_air,0)+coalesce(stack_air,0)) air, sum(coalesce(water,0)) water, max(doc_ctrl_num) doc
+           FROM tri_releases WHERE ${parish ? "parish = $2" : `parish IN ${SCOPE}`} AND ${LB} GROUP BY trifd, chemical, year)
+    SELECT c.trifd, c.facility_name, c.parish, c.chemical, c.year, c.doc, c.air, c.water, coalesce(p.air,0) prev_air, coalesce(p.water,0) prev_water, p.year IS NULL no_prev,
+      (c.air + c.water) - coalesce(p.air + p.water, 0) change,
+      (SELECT json_agg(json_build_object('year', h.year, 'v', h.air + h.water) ORDER BY h.year) FROM fc h WHERE h.trifd=c.trifd AND h.chemical=c.chemical) hist
+    FROM fc c LEFT JOIN fc p ON p.trifd=c.trifd AND p.chemical=c.chemical AND p.year=c.year-1
+    WHERE c.year = (SELECT y FROM yrs) ORDER BY change DESC NULLS LAST LIMIT $1`, parish ? [limit, parish] : [limit]);
+}
+export async function topFacilities(limit = 25, parish?: string) {
+  return await sql.unsafe(`WITH y AS (SELECT max(year) y FROM tri_releases)
+    SELECT trifd, max(facility_name) facility_name, max(parish) parish, max(parent_co) parent_co, year,
+      sum(coalesce(fugitive_air,0)+coalesce(stack_air,0)) air, sum(coalesce(water,0)) water, sum(coalesce(onsite_total,0)) onsite, count(*)::int forms
+    FROM tri_releases WHERE year=(SELECT y FROM y) AND ${LB} AND ${parish ? "parish = $2" : `parish IN ${SCOPE}`}
+    GROUP BY trifd, year ORDER BY sum(coalesce(fugitive_air,0)+coalesce(stack_air,0)+coalesce(water,0)) DESC LIMIT $1`, parish ? [limit, parish] : [limit]);
+}
+export async function facility(trifd: string) {
+  const info = await sql`SELECT trifd, max(facility_name) facility_name, max(city) city, max(parish) parish, max(parent_co) parent_co, max(frs_id) frs_id, max(industry_sector) sector,
+    min(year) first_year, max(year) last_year FROM tri_releases WHERE trifd=${trifd} GROUP BY trifd`;
+  if (!info.length) return null;
+  const years = await sql`SELECT year, sum(coalesce(fugitive_air,0)+coalesce(stack_air,0)) FILTER (WHERE coalesce(unit,'Pounds') ILIKE 'pound%') air,
+    sum(coalesce(water,0)) FILTER (WHERE coalesce(unit,'Pounds') ILIKE 'pound%') water, sum(coalesce(onsite_total,0)) FILTER (WHERE coalesce(unit,'Pounds') ILIKE 'pound%') onsite, count(*)::int forms
+    FROM tri_releases WHERE trifd=${trifd} GROUP BY year ORDER BY year`;
+  const range = (await sql`SELECT min(year) lo, max(year) hi FROM tri_releases`)[0];
+  const chems = await sql`SELECT chemical, max(unit) unit, json_agg(json_build_object('year',year,'air',coalesce(fugitive_air,0)+coalesce(stack_air,0),'water',coalesce(water,0),'doc',doc_ctrl_num) ORDER BY year) hist,
+    sum(coalesce(fugitive_air,0)+coalesce(stack_air,0)+coalesce(water,0)) tot FROM tri_releases WHERE trifd=${trifd} GROUP BY chemical ORDER BY tot DESC NULLS LAST`;
+  const frs = info[0].frs_id;
+  const echo = frs ? await sql`SELECT a.id, a.kind, a.statute, a.lead_agency, a.action_type, a.action_date, a.penalty, f.name FROM echo_actions a JOIN echo_facilities f USING (registry_id)
+    WHERE a.registry_id=${frs} ORDER BY a.action_date DESC NULLS LAST` : [];
+  return { info: info[0], years, range, chems, echo };
+}
+export async function facilityIdsForSitemap() {
+  return await sql`SELECT trifd, max(facility_name) n FROM tri_releases WHERE parish IN (SELECT parish FROM scope_parishes) GROUP BY trifd`;
 }

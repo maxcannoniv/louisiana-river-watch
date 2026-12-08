@@ -2,6 +2,7 @@
 // attributed to its source. No adjectives of judgment, no characterizing intent (see project editorial standards).
 import { esc, softCase, PARISH_LABEL, parishSlug, slugify, fmtDate, isoDate, fmtNum, fmtMoney, unitWord, statuteName } from "./format.ts";
 import type { FeedRow, Filters } from "./db.ts";
+import { CHART_CSS, CHART_JS } from "./charts.ts";
 import { PAGE_SIZE } from "./db.ts";
 
 export const SITE = "Louisiana River Watch";
@@ -63,6 +64,12 @@ table{border-collapse:collapse;width:100%;font-size:.92rem;margin:.4em 0}th,td{t
 .note{font-size:.9rem;color:var(--muted)}.box{border-left:3px solid var(--line);padding:2px 0 2px 12px;margin:10px 0}
 .summary{font-size:1.05rem}footer{border-top:1px solid var(--line);color:var(--muted);font-size:.85rem;padding:18px 0 30px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}.grid a{display:block;padding:10px 12px;border:1px solid var(--line);border-radius:6px;text-decoration:none}
+.lead{font-size:1.15rem;color:#33404a;max-width:720px}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin:18px 0}
+.tile{border:1px solid var(--line);border-radius:8px;padding:14px 16px;text-decoration:none;color:var(--ink);display:block}.tile:hover{border-color:#9fb3c8}
+.tile .lbl{font-size:.9rem;color:var(--muted)}.tile .big{font-size:2rem;font-weight:650;line-height:1.2;margin:4px 0}.tile .sub{font-size:.85rem;color:var(--muted)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px}.card{border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.card h3{font-size:1rem;margin:0 0 2px}.card .who{font-size:.9rem;color:var(--muted);margin-bottom:6px}.card .big{font-size:1.5rem;font-weight:650}
+.section{margin-top:34px}.more{font-weight:600}.rank td{vertical-align:middle}.toggle{display:inline-flex;gap:6px;margin:8px 0}.toggle a{padding:4px 12px;border:1px solid var(--line);border-radius:16px;text-decoration:none;font-size:.9rem}.toggle a.on{background:var(--link);color:#fff;border-color:var(--link)}
 @media (max-width:600px){dl.facts{grid-template-columns:1fr}dl.facts dt{margin-top:6px}}
 `;
 
@@ -74,12 +81,12 @@ export function page(o: { title: string; description?: string; path: string; bod
 <link rel="canonical" href="${esc(BASE + o.path)}">
 <meta property="og:title" content="${esc(o.title)}"><meta property="og:site_name" content="${SITE}">${o.description ? `<meta property="og:description" content="${esc(o.description)}">` : ""}
 ${o.jsonld ? `<script type="application/ld+json">${JSON.stringify(o.jsonld).replace(/</g, "\\u003c")}</script>` : ""}
-<style>${CSS}</style></head><body>
-<header class="top"><div class="wrap"><a class="brand" href="/">${SITE}</a><span class="tag">Government records on the lower Mississippi, Baton Rouge to the Gulf</span>
-<nav><a href="/">Records</a><a href="/parishes">Parishes</a><a href="/about">About the data</a></nav></div></header>
+<style>${CSS}${CHART_CSS}</style></head><body>
+<header class="top"><div class="wrap"><a class="brand" href="/">${SITE}</a>
+<nav><a href="/">Big picture</a><a href="/facilities">Companies</a><a href="/parishes">Parishes</a><a href="/records">All records</a><a href="/about">About</a></nav></div></header>
 <main><div class="wrap">${o.body}</div></main>
 <footer><div class="wrap">Every record on this site comes from a government database and links to it. Figures are shown as the source lists them.
-TRI figures are reported by the companies. NRC reports are initial caller reports and are not verified. <a href="/about">How this site works</a>.</div></footer>
+TRI figures are reported by the companies. NRC reports are initial caller reports and are not verified. <a href="/about">How this site works</a>.</div></footer>${CHART_JS}
 </body></html>`;
 }
 
@@ -89,22 +96,27 @@ const badges = (kind: string, parish: string | null, extra: string[] = []) =>
 // ---------- feed ----------
 export function feedList(rows: FeedRow[]) {
   if (!rows.length) return `<p>No records match these filters.</p>`;
-  return `<ul class="feed">${rows.map(r => `<li>${badges(r.kind, r.parish, r.waterbody ? [softCase(r.waterbody)] : [])}
-    <a class="h" href="${esc(feedPath(r))}">${esc(headline(r))}</a>
-    <div class="meta">${r.kind === "tri" ? `Reporting year ${esc(r.e)}` : fmtDate(r.d)}${r.kind === "echo" && r.c === "formal" && r.e ? ` · Penalty listed: ${fmtMoney(r.e)}` : ""}</div></li>`).join("")}</ul>`;
+  return `<ul class="feed">${rows.map(r => `<li><a class="h" href="${esc(feedPath(r))}">${esc(headline(r))}</a>
+    <div class="meta"><span class="badge ${r.kind}">${SOURCE_LABEL[r.kind]}</span> ${r.kind === "tri" ? `Reporting year ${esc(r.e)}` : fmtDate(r.d)} · ${esc(PARISH_LABEL(r.parish))}${r.kind === "tri" ? " · company-reported" : r.kind === "nrc" ? " · unverified caller report" : ""}${r.kind === "echo" && r.c === "formal" && r.e ? ` · Penalty listed: ${fmtMoney(r.e)}` : ""}</div></li>`).join("")}</ul>`;
 }
 
-export function filtersForm(f: Filters, parishes: string[], bodies: { name: string; n: number }[], action = "/") {
+export function notableToggle(f: Filters, basePath: string) {
+  const u = new URLSearchParams(); if (f.source) u.set("source", f.source); if (f.parish && basePath === "/records") u.set("parish", parishSlug(f.parish));
+  if (f.year) u.set("year", String(f.year)); if (f.water) u.set("water", f.water); if (f.q) u.set("q", f.q);
+  const all = u.toString(); u.set("notable", "1"); const nb = u.toString();
+  return `<div class="toggle"><a href="${esc(basePath + "?" + nb)}" class="${f.notable ? "on" : ""}">Notable only</a><a href="${esc(basePath + (all ? "?" + all : ""))}" class="${f.notable ? "" : "on"}">Everything</a></div>`;
+}
+export function filtersForm(f: Filters, parishes: string[], bodies: { name: string; n: number }[], action = "/records") {
   const opt = (v: string, label: string, cur: string | undefined) => `<option value="${esc(v)}"${cur === v ? " selected" : ""}>${esc(label)}</option>`;
   const yearNow = new Date().getUTCFullYear();
   const years = Array.from({ length: yearNow - 2019 }, (_, i) => String(yearNow - i));
   return `<form class="filters" method="get" action="${esc(action)}">
   <label>Source<select name="source">${opt("", "All sources", f.source || "")}${opt("tri", "EPA TRI (annual releases)", f.source)}${opt("echo", "EPA ECHO (enforcement)", f.source)}${opt("nrc", "NRC (spill reports)", f.source)}</select></label>
-  ${action === "/" ? `<label>Parish<select name="parish">${opt("", "All river parishes", f.parish || "")}${parishes.map(p => opt(parishSlug(p), PARISH_LABEL(p), f.parish ? parishSlug(f.parish) : "")).join("")}</select></label>` : ""}
+  ${action === "/records" ? `<label>Parish<select name="parish">${opt("", "All river parishes", f.parish || "")}${parishes.map(p => opt(parishSlug(p), PARISH_LABEL(p), f.parish ? parishSlug(f.parish) : "")).join("")}</select></label>` : ""}
   <label>Year<select name="year">${opt("", "All years", f.year ? "" : "")}${years.map(y => opt(y, y, f.year ? String(f.year) : "")).join("")}</select></label>
   <label>Water<select name="water">${opt("", "All records", f.water || "")}${opt("any", "Released to / reached water", f.water)}${bodies.map(b => opt(b.name, softCase(b.name) + " (NRC)", f.water)).join("")}</select></label>
   <label>Facility, chemical or place<input type="search" name="q" value="${esc(f.q || "")}" placeholder="e.g. Union Carbide, benzene"></label>
-  <button type="submit">Show records</button></form>
+  ${f.notable ? `<input type="hidden" name="notable" value="1">` : ""}<button type="submit">Show records</button></form>
   <p class="note">"Released to / reached water" shows TRI forms with a reported water release and NRC reports where the caller said material reached water. Named bodies of water come from NRC reports only.</p>`;
 }
 
@@ -112,8 +124,8 @@ export function pager(f: Filters, total: number, basePath: string) {
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const qs = (pg: number) => {
     const u = new URLSearchParams();
-    if (f.source) u.set("source", f.source); if (f.parish && basePath === "/") u.set("parish", parishSlug(f.parish)); if (f.year) u.set("year", String(f.year));
-    if (f.water) u.set("water", f.water); if (f.q) u.set("q", f.q); if (pg > 1) u.set("page", String(pg));
+    if (f.source) u.set("source", f.source); if (f.parish && basePath === "/records") u.set("parish", parishSlug(f.parish)); if (f.year) u.set("year", String(f.year));
+    if (f.water) u.set("water", f.water); if (f.notable) u.set("notable", "1"); if (f.q) u.set("q", f.q); if (pg > 1) u.set("page", String(pg));
     const s = u.toString(); return basePath + (s ? "?" + s : "");
   };
   return `<p class="count">${total.toLocaleString("en-US")} records · page ${f.page} of ${pages}</p><div class="pager">
