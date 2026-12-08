@@ -67,7 +67,7 @@ function increaseList(rows: any[], medium: "water" | "air", lo: number) {
 // The same measures at every level (river parishes, parish): one row each, the latest complete year, a sparkline of
 // every year, and the source. Rows are in a fixed order by source, never sorted by size.
 type MRow = { group: string; label: string; plain: string; pts: Pt[]; fmt: (n: number) => string; src: string };
-function measuresTable(m: { tri: any[]; nrc: any[]; echo: any[] }, opt: { facility?: boolean; hasEcho?: boolean } = {}) {
+function measuresTable(m: { tri: any[]; nrc: any[]; echo: any[]; insp?: any[]; dmr?: any[] }, opt: { facility?: boolean; hasEcho?: boolean; hasDmr?: boolean } = {}) {
   const hiNow = new Date().getUTCFullYear();
   const tlo = Number(m.tri[0]?.year ?? hiNow - 5), thi = Number(m.tri.at(-1)?.year ?? tlo);
   const nlo = Math.max(Number(m.nrc[0]?.year ?? hiNow - 5), tlo + 1);
@@ -75,8 +75,10 @@ function measuresTable(m: { tri: any[]; nrc: any[]; echo: any[] }, opt: { facili
   const n = (k: string) => yearSeries(m.nrc, k, nlo, hiNow, y => (y === hiNow ? partial(m.nrc.at(-1)?.last) : undefined), true);
   const e = (k: string) => yearSeries(m.echo, k, 2022, hiNow, y => (y === hiNow ? partial(m.echo.at(-1)?.last) ?? (opt.facility ? `through ${fmtDate(new Date())}` : undefined) : undefined), true)
     .map(p => (opt.facility && p.v === null ? { ...p, v: 0 } : p)); // a facility with no listing that year has zero listings
+  const z = (rows: any[] | undefined, k: string) => yearSeries(rows || [], k, 2022, hiNow, y => (y === hiNow ? partial((rows || []).at(-1)?.last) : undefined), true)
+    .map(p => (p.v === null ? { ...p, v: 0 } : p));
   const lbs = (x: number) => `${short(x)} lb`, cnt = (x: number) => fmtNum(x), usd = (x: number) => fmtMoney(x);
-  const TRI = "EPA TRI (facility-submitted)", NRC = "NRC (initial reports)", ECHO = "EPA ECHO";
+  const TRI = "EPA TRI (facility-submitted)", NRC = "NRC (initial reports)", ECHO = "EPA ECHO", DMR = "EPA ECHO (facility DMRs)";
   const all: MRow[] = [
     { group: "Chemical releases reported by facilities", label: term("fugitive-air", "Released into the air"), plain: "Fugitive plus stack air", pts: t("air"), fmt: lbs, src: TRI },
     { group: "Chemical releases reported by facilities", label: term("water", "Released into water"), plain: "Rivers, bayous and other water", pts: t("water"), fmt: lbs, src: TRI },
@@ -89,8 +91,12 @@ function measuresTable(m: { tri: any[]; nrc: any[]; echo: any[] }, opt: { facili
     { group: "Enforcement", label: term("formal-action", "Formal enforcement actions"), plain: "Orders, consent agreements, penalty actions; not court findings", pts: e("formal"), fmt: cnt, src: ECHO },
     { group: "Enforcement", label: term("penalty", "Penalties listed"), plain: "Dollar amounts ECHO lists for formal actions", pts: e("penalties"), fmt: usd, src: ECHO },
     { group: "Enforcement", label: term("notice", "Notices (informal actions)"), plain: "Notices of violation and warning letters", pts: e("notices"), fmt: cnt, src: ECHO },
+    ...(m.insp ? [{ group: "Inspections and water-permit limits", label: term("inspection", "Inspections listed"), plain: "Clean Air Act, Clean Water Act and hazardous-waste (RCRA) inspections and evaluations by EPA or LDEQ", pts: z(m.insp, "n"), fmt: cnt, src: ECHO }] : []),
+    ...(m.dmr && (!opt.facility || opt.hasDmr) ? [
+      { group: "Inspections and water-permit limits", label: term("dmr-exceedance", "Water-permit values above a limit"), plain: "Values facilities reported on their discharge monitoring reports (DMRs) above a permit limit, as ECHO marks them", pts: z(m.dmr, "ex"), fmt: cnt, src: DMR },
+      { group: "Inspections and water-permit limits", label: term("dmr", "Water-permit values reported against a limit"), plain: "Every DMR value that has a limit, for comparison with the row above", pts: z(m.dmr, "vals"), fmt: cnt, src: DMR }] : []),
   ];
-  const rows = all.filter(r => !opt.facility || (r.src !== NRC && !r.label.startsWith("Facilities filing") && (opt.hasEcho || r.src !== ECHO)));
+  const rows = all.filter(r => !opt.facility || (r.src !== NRC && !r.label.startsWith("Facilities filing") && (opt.hasEcho || (r.src !== ECHO && r.src !== DMR))));
   let g = ""; const body = rows.map(r => { const group = r.group || g; const showGroup = group !== g; g = group; r = { ...r, group: showGroup ? group : "" };
     const full = r.pts.filter(p => !p.note && p.v !== null), last = full.at(-1), cur = r.pts.at(-1);
     const sp = full.length > 1 ? spark(full, r.plain) : "";
@@ -125,6 +131,27 @@ async function mapFor(parish?: string) {
   const pts: MapPt[] = [...fac.map((f: any) => ({ lat: Number(f.lat), lon: Number(f.lon), kind: "fac" as const, label: softCase(f.facility_name), href: facilityPath(f.trifd, f.facility_name) })),
     ...nrc.map((r: any) => ({ lat: Number(r.lat), lon: Number(r.lon), kind: "nrc" as const, label: `NRC report ${r.seqnos}, ${fmtDate(r.incident_at)}${r.nearest_city ? `, near ${softCase(r.nearest_city)}` : ""}`, href: recPath("nrc", r.seqnos, [r.nearest_city, isoDate(r.incident_at)]) }))];
   return riverMap({ parish, points: pts, nrcYear: String(y), id: parish ? "mp" : "mh" });
+}
+
+// ---------- inspections and water-permit values (facility pages) ----------
+const STAT: Record<string, string> = { "DAILY MX": "Daily maximum", "MO AVG": "Monthly average", "WKLY AVG": "Weekly average", "DAILY AV": "Daily average", "DAILY MN": "Daily minimum", "MINIMUM": "Minimum", "MAXIMUM": "Maximum", "INST MAX": "Instantaneous maximum", "INST MIN": "Instantaneous minimum", "MO TOTAL": "Monthly total", "7 DA AVG": "7-day average", "30DA AVG": "30-day average" };
+const exact = (v: any) => (v === null || v === undefined ? "–" : Number(v).toLocaleString("en-US", { maximumFractionDigits: 4 })); // limits are shown as listed, not rounded
+const statName = (s: string) => STAT[(s || "").trim().toUpperCase()] || softCase(s || "");
+const PROGRAM: Record<string, string> = { CAA: "Clean Air Act", CWA: "Clean Water Act", RCRA: "Hazardous waste (RCRA)" };
+function inspPanel(rows: any[], frs: string) {
+  const body = rows.length ? `<table><thead><tr><th>Date</th><th>Law</th><th>Type (as listed)</th><th>Agency</th></tr></thead><tbody>${rows.map(r => `<tr><td>${fmtDate(r.insp_date)}</td><td>${esc(PROGRAM[r.program] || r.program)}</td><td>${esc(r.insp_type || "")}</td><td>${esc(r.agency || "")}</td></tr>`).join("")}</tbody></table>`
+    : `<p>No inspections are listed in ECHO for this facility's FRS ID in the period loaded here.</p>`;
+  return panel({ kicker: "EPA ECHO", title: "Inspections listed", sub: `Inspections and evaluations EPA or LDEQ recorded for this facility (FRS ID ${esc(frs)}) since December 2021, newest first. A listing records that an inspection took place; it does not say what it found. ${term("inspection", "What this means")}.`, body: body + `<p class="note">Source: EPA ECHO data downloads (ICIS-Air, ICIS-NPDES and RCRAInfo).</p>` });
+}
+function dmrPanel(d: { ex: any[]; permits: any[] }) {
+  if (!d.permits.length) return "";
+  const vals = d.permits.reduce((s, p) => s + Number(p.vals || 0), 0), n = d.permits.reduce((s, p) => s + Number(p.ex || 0), 0);
+  const permits = d.permits.map(p => esc(p.npdes_id)).join(", ");
+  const head = `<p>Permit${d.permits.length > 1 ? "s" : ""} ${permits}: since ${fmtDate(d.permits[0].start_date)}, the facility reported ${fmtNum(vals, 0)} values that have a permit limit. ECHO marks ${fmtNum(n, 0)} of them as above (or, for a minimum limit, below) the limit.</p>`;
+  const show = d.ex.slice(0, 200);
+  const table = d.ex.length ? `<table><thead><tr><th>Period ending</th><th>Outfall</th><th>Parameter</th><th>Limit type</th><th class="n">Limit</th><th class="n">Reported</th><th>Unit</th></tr></thead><tbody>${show.map(r => `<tr><td>${fmtDate(r.period_end)}</td><td>${esc(r.outfall || "")}</td><td>${esc(r.parameter || "")}${r.location_desc && r.location_desc !== "Effluent Gross" ? ` <span class="note">(${esc(r.location_desc)})</span>` : ""}</td><td>${esc(statName(r.stat_base))}</td><td class="n">${exact(r.limit_value)}</td><td class="n">${exact(r.dmr_value)}</td><td>${esc(r.limit_unit || "")}</td></tr>`).join("")}</tbody></table>${d.ex.length > show.length ? `<p class="note">Showing the latest ${show.length} of ${d.ex.length}. The ECHO effluent charts list every value.</p>` : ""}` : "";
+  return panel({ kicker: "EPA ECHO · Clean Water Act", title: "Water-permit values above a limit", sub: `From the facility's own ${term("dmr", "discharge monitoring reports")} under its ${term("npdes", "NPDES permit")}, as ECHO lists them. ${term("dmr-exceedance", "What this means")}.`,
+    body: head + table + `<p class="note">Source: EPA ECHO effluent charts for ${d.permits.map(p => `<a href="https://echo.epa.gov/effluent-charts#${esc(p.npdes_id)}" rel="nofollow">${esc(p.npdes_id)}</a>`).join(", ")} (facility-reported DMR values; ECHO compares them with the permit limits). These are not findings by Louisiana River Watch.</p>` });
 }
 
 // ---------- home ----------
@@ -181,6 +208,8 @@ export async function facilities(_u: URL) {
 export async function facilityPage(trifd: string, reqPath: string, loaded?: Loaded): Promise<{ redirect?: string; html?: string } | null> {
   const d = await db.facility(trifd); if (!d) return null;
   const fm = await db.facilityMeasures(trifd, d.info.frs_id || null);
+  const insp = d.info.frs_id ? await db.facilityInspections(d.info.frs_id) : [];
+  const dmr = d.info.frs_id ? await db.facilityDmr(d.info.frs_id) : { ex: [], permits: [] };
   const i = d.info; const path = facilityPath(trifd, i.facility_name);
   if (path !== reqPath) return { redirect: path };
   const lo = Number(d.range.lo), hi = Number(d.range.hi);
@@ -196,10 +225,11 @@ export async function facilityPage(trifd: string, reqPath: string, loaded?: Load
   const body = `<div class="crumb"><a href="/facilities">Facilities</a> › ${esc(PARISH_LABEL(i.parish))}</div>
   <h1>${esc(softCase(i.facility_name))}</h1><p class="lead">${esc(softCase(i.city))}, ${esc(PARISH_LABEL(i.parish))}${i.parent_co ? `. Parent company listed in TRI: ${esc(softCase(i.parent_co))}` : ""}.</p>
   ${chartPanel({ kicker: "Toxics Release Inventory", title: "Reported releases to air and water, by year", sub: "All chemicals reported in pounds, summed (chemicals reported in grams are not included). A dash means no TRI forms that year. These are the facility's own reported figures, compiled by EPA; changes can reflect production, estimation method or reporting.", pts: total, unit: "lb", side: [...compare(total, n => lb(n), "Reported"), { k: "Enforcement listings in ECHO", v: `${formal.length} formal`, d: `${echo.length - formal.length} notice${echo.length - formal.length === 1 ? "" : "s"} · ${fmtMoney(pen)} in penalties listed` }] })}
-  ${panel({ id: "measures", kicker: "This facility", title: "The records in numbers", sub: `The same measures as on the <a href="/#measures">overview</a>, for this facility's TRI forms${i.frs_id ? " and its ECHO listings (FRS ID " + esc(i.frs_id) + ")" : ""}.`, body: measuresTable({ tri: fm.tri, nrc: [], echo: fm.echo }, { facility: true, hasEcho: !!i.frs_id }) })}
+  ${panel({ id: "measures", kicker: "This facility", title: "The records in numbers", sub: `The same measures as on the <a href="/#measures">overview</a>, for this facility's TRI forms${i.frs_id ? " and its ECHO listings (FRS ID " + esc(i.frs_id) + ")" : ""}.`, body: measuresTable({ tri: fm.tri, nrc: [], echo: fm.echo, insp: fm.insp, dmr: fm.dmr }, { facility: true, hasEcho: !!i.frs_id, hasDmr: fm.hasDmr }) })}
   ${panel({ kicker: "By chemical", title: "Chemicals this facility reported", sub: `Largest first, by air and water releases over ${lo}–${hi}. The small chart shows each year; a flat gray mark means no form that year.`, body: `<ol class="rlist">${chemRows}</ol>${chems.length > 12 ? `<details class="tv"><summary>All ${chems.length} chemicals</summary><ul>${chems.slice(12).map(c => { const l = (c.hist as any[]).at(-1); return `<li><a href="${esc(recordPath("tri", l.doc, [softCase(i.facility_name), c.chemical, String(l.year)]))}">${esc(c.chemical)}</a></li>`; }).join("")}</ul></details>` : ""}` })}
   ${panel({ kicker: "EPA ECHO", title: "Enforcement listings in EPA ECHO", sub: `ECHO lists dates, laws, agencies and penalties, not the documents themselves. A listing records an agency action; it is not by itself a finding that a law was violated.${i.frs_id ? ` <a href="https://echo.epa.gov/detailed-facility-report?fid=${esc(i.frs_id)}" rel="nofollow">Open the ECHO facility report</a>.` : ""}`,
     body: echo.length ? `<table><thead><tr><th>Date</th><th>Action (as listed)</th><th>Law</th><th>Agency</th><th class="n">Penalty</th></tr></thead><tbody>${echo.map(a => `<tr><td>${fmtDate(a.action_date)}</td><td><a href="${esc(recordPath("echo", a.id, [softCase(a.name), a.action_type, isoDate(a.action_date)]))}">${esc(softCase(a.action_type) || (a.kind === "formal" ? "Formal action" : "Notice"))}</a></td><td>${esc(a.statute || "")}</td><td>${esc(a.lead_agency || "")}</td><td class="n">${a.kind === "formal" ? (Number(a.penalty) > 0 ? fmtMoney(a.penalty) : "none listed") : ""}</td></tr>`).join("")}</tbody></table>` : `<p>No ECHO enforcement records are linked to this facility's TRI ID on this site.</p>` })}
+  ${i.frs_id ? inspPanel(insp as any[], i.frs_id) + dmrPanel(dmr as any) : ""}
   <section class="panel">${TRI_CONTEXT}<p class="note">Sources: EPA Toxics Release Inventory Basic Data Files for Louisiana (reporting years ${lo}–${hi})${loaded?.tri ? `, last loaded on this site ${fmtDate(loaded.tri)}` : ""}; EPA ECHO${loaded?.echo ? `, last loaded ${fmtDate(loaded.echo)}` : ""}. <a href="/about#interpret">How to interpret this information</a>.</p></section>`;
   return { html: page({ title: `${softCase(i.facility_name)}: reported releases and enforcement`, path, body, description: `Chemical releases ${softCase(i.facility_name)} reported to EPA by year and chemical, and its enforcement listings, from government sources.` }) };
 }

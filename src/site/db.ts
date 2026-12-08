@@ -217,7 +217,9 @@ export async function triFits(chemical: string, year: number, parish: string | n
       sum(coalesce(water,0)) FILTER (WHERE parish IN (SELECT parish FROM scope_parishes)) r_water, sum(coalesce(onsite_total,0)) FILTER (WHERE parish IN (SELECT parish FROM scope_parishes)) r_tot,
       count(DISTINCT trifd)::int s_fac, sum(coalesce(fugitive_air,0)+coalesce(stack_air,0)) s_air, sum(coalesce(water,0)) s_water, sum(coalesce(onsite_total,0)) s_tot
     FROM tri_releases WHERE chemical = ${chemical} AND year = ${year} AND coalesce(unit,'Pounds') ILIKE 'pound%'`;
-  return r;
+  const [us] = await sql`SELECT facilities u_fac, states u_states, air u_air, water u_water, onsite_total u_tot FROM tri_us_chem_year
+    WHERE chemical = ${chemical} AND year = ${year} AND unit ILIKE 'pound%'`.catch(() => []);
+  return { ...r, ...(us || {}) };
 }
 
 // The fixed set of measures, by year, for the river parishes or one parish (see the plan: same measures at every level).
@@ -234,7 +236,28 @@ export async function measures(parish?: string) {
   const echo = await sql.unsafe(`SELECT extract(year FROM a.action_date)::int AS year, count(*) FILTER (WHERE a.kind='formal')::int formal,
       count(*) FILTER (WHERE a.kind<>'formal')::int notices, sum(coalesce(a.penalty,0)) FILTER (WHERE a.kind='formal') penalties, max(a.action_date) last
     FROM echo_actions a JOIN echo_facilities f USING (registry_id) WHERE a.action_date IS NOT NULL AND a.action_date >= date '2022-01-01' AND f.${where} GROUP BY 1 ORDER BY 1`, args);
-  return { tri, nrc, echo };
+  const insp = await sql.unsafe(`SELECT extract(year FROM insp_date)::int AS year, count(*)::int n, max(insp_date) last
+    FROM echo_inspections WHERE insp_date >= date '2022-01-01' AND ${where} GROUP BY 1 ORDER BY 1`, args).catch(() => []);
+  const dmr = await sql.unsafe(`SELECT y.year, sum(y.exceedances)::int ex, sum(y.values_with_limit)::int vals, (SELECT max(period_end) FROM dmr_exceedances) last
+    FROM dmr_permit_year y JOIN dmr_permits p USING (npdes_id) WHERE y.year >= 2022 AND p.${where} GROUP BY 1 ORDER BY 1`, args).catch(() => []);
+  return { tri, nrc, echo, insp, dmr };
+}
+
+// ---------- inspections and permit limits (ECHO) ----------
+export async function facilityInspections(frs: string) {
+  return await sql`SELECT insp_date, program, insp_type, agency, source_id, outcome FROM echo_inspections WHERE registry_id = ${frs} ORDER BY insp_date DESC, program`.catch(() => []);
+}
+export async function facilityDmr(frs: string) {
+  const ex = await sql`SELECT npdes_id, outfall, parameter, location_desc, period_end, limit_value, limit_unit, stat_base, value_type, dmr_value, exceedance_pct
+    FROM dmr_exceedances WHERE registry_id = ${frs} ORDER BY period_end DESC, parameter`.catch(() => []);
+  const permits = await sql`SELECT p.npdes_id, p.major_minor, p.start_date, p.end_date, coalesce(sum(y.values_with_limit),0)::int vals, coalesce(sum(y.exceedances),0)::int ex
+    FROM dmr_permits p LEFT JOIN dmr_permit_year y USING (npdes_id) WHERE p.registry_id = ${frs} GROUP BY 1,2,3,4 ORDER BY 1`.catch(() => []);
+  return { ex, permits };
+}
+// EPA's List of Lists entries for a CAS number (reportable quantities and other thresholds).
+export async function rqFor(cas: string | null) {
+  if (!cas) return [];
+  return await sql`SELECT name, cas, cercla_rq, epcra_ehs_rq, caa_112r_tq, version FROM rq_list WHERE cas = ${cas} ORDER BY name`.catch(() => []);
 }
 
 // ---------- chemicals ----------
@@ -259,7 +282,9 @@ export async function chemical(name: string) {
     FROM tri_releases WHERE chemical = $1 AND parish IN ${SCOPE} ORDER BY trifd, year DESC`, [name]);
   const [info] = await sql.unsafe(`SELECT max(cas) cas, bool_or(carcinogen) carcinogen, bool_or(pbt) pbt, bool_or(pfas) pfas, min(year) lo, max(year) hi FROM tri_releases WHERE chemical = $1`, [name]);
   const range = (await sql`SELECT min(year) lo, max(year) hi FROM tri_releases`)[0];
-  return { years, state, facs: facs.sort((a: any, b: any) => String(a.facility_name).localeCompare(String(b.facility_name), "en", { numeric: true })), info, range };
+  const us = await sql`SELECT year, facilities, states, onsite_total FROM tri_us_chem_year WHERE chemical = ${name} AND unit ILIKE 'pound%' ORDER BY year`.catch(() => []);
+  const rq = await rqFor(info?.cas || null);
+  return { years, state, us, rq, facs: facs.sort((a: any, b: any) => String(a.facility_name).localeCompare(String(b.facility_name), "en", { numeric: true })), info, range };
 }
 
 // ---------- map and near me ----------
@@ -295,5 +320,9 @@ export async function facilityMeasures(trifd: string, frs: string | null) {
   const echo = frs ? await sql`SELECT extract(year FROM action_date)::int AS year, count(*) FILTER (WHERE kind='formal')::int formal,
       count(*) FILTER (WHERE kind<>'formal')::int notices, coalesce(sum(coalesce(penalty,0)) FILTER (WHERE kind='formal'),0) penalties, max(action_date) last
     FROM echo_actions WHERE registry_id = ${frs} AND action_date >= date '2022-01-01' GROUP BY 1 ORDER BY 1` : [];
-  return { tri, echo };
+  const insp = frs ? await sql`SELECT extract(year FROM insp_date)::int AS year, count(*)::int n, (SELECT max(insp_date) FROM echo_inspections) last
+    FROM echo_inspections WHERE registry_id = ${frs} AND insp_date >= date '2022-01-01' GROUP BY 1 ORDER BY 1`.catch(() => []) : [];
+  const dmr = frs ? await sql`SELECT y.year, sum(y.exceedances)::int ex, sum(y.values_with_limit)::int vals, (SELECT max(period_end) FROM dmr_exceedances) last
+    FROM dmr_permit_year y JOIN dmr_permits p USING (npdes_id) WHERE p.registry_id = ${frs} AND y.year >= 2022 GROUP BY 1 ORDER BY 1`.catch(() => []) : [];
+  return { tri, echo, insp, dmr, hasDmr: frs ? (await sql`SELECT 1 FROM dmr_permits WHERE registry_id = ${frs} LIMIT 1`.catch(() => [])).length > 0 : false };
 }

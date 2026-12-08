@@ -1,10 +1,11 @@
 // Louisiana River Watch: records collector.
 // Pulls EPA TRI, EPA ECHO and NRC records into Postgres (DATABASE_URL), idempotently.
-// Env: SOURCES=tri,echo,nrc  TRI_YEARS=2020-2024  NRC_YEARS=2021-2026  ECHO_PARISHES=(default river parishes)
+// Env: SOURCES=tri,echo,nrc[,edms,tri_us,rq,inspections,dmr] (the last four run weekly; see phase3.ts)  TRI_YEARS=2020-2024  NRC_YEARS=2021-2026  ECHO_PARISHES=(default river parishes)
 import { sql } from "bun";
 import { inflateRawSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { collectEdms } from "./edms.ts";
+import { ensurePhase3Schema, collectTriUs, collectRq, collectInspections, collectDmr, weekly, cleanupDownloads } from "./phase3.ts";
 
 const env = Bun.env;
 const UA = "LouisianaRiverWatch-collector/1.0";
@@ -72,9 +73,7 @@ export function readXlsx(buf: Uint8Array) {
   for (const m of wb.matchAll(/<sheet\b[^>]*?name="([^"]+)"[^>]*?r:id="([^"]+)"/g)) { const rm = new RegExp(`Id="${m[2]}"[^>]*Target="([^"]+)"|Target="([^"]+)"[^>]*Id="${m[2]}"`).exec(rels);
     const tgt = rm ? (rm[1] || rm[2]) : ""; sheets[m[1]] = "xl/" + tgt.replace(/^\/?xl\//, ""); }
   const col = (r: string) => { let k = 0; for (const ch of r) k = k * 26 + ch.charCodeAt(0) - 64; return k - 1; };
-  return {
-    names: Object.keys(sheets),
-    rows(name: string): Record<string, string>[] {
+  const grid = (name: string): string[][] => {
       const x = sheets[name] && getFile(sheets[name]); if (!x) return [];
       const rows: string[][] = [];
       for (const rm of x.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)) { const row: string[] = [];
@@ -82,7 +81,12 @@ export function readXlsx(buf: Uint8Array) {
           if (t && t[1] === "s" && vm) v = ss[+vm[1]]; else if (t && t[1] === "inlineStr") { const tm = /<t[^>]*>([\s\S]*?)<\/t>/.exec(inner); v = tm ? dec(tm[1]) : ""; } else if (vm) v = dec(vm[1]);
           row[col(cm[1])] = v; }
         rows.push(row); }
-      const h = rows[0] || []; return rows.slice(1).map(r => { const o: Record<string, string> = {}; h.forEach((k, i) => { if (k) o[k] = r[i] ?? ""; }); return o; });
+      return rows; };
+  return {
+    names: Object.keys(sheets),
+    grid,
+    rows(name: string): Record<string, string>[] {
+      const rows = grid(name); const h = rows[0] || []; return rows.slice(1).map(r => { const o: Record<string, string> = {}; h.forEach((k, i) => { if (k) o[k] = r[i] ?? ""; }); return o; });
     },
   };
 }
@@ -286,15 +290,20 @@ async function report() {
 
 // ---------- main ----------
 if (import.meta.main) {
-  await ensureSchema();
+  await ensureSchema(); await ensurePhase3Schema();
   const sources = (env.SOURCES || "tri,echo,nrc").split(",").map(s => s.trim());
-  const fns: Record<string, () => Promise<string>> = { tri: collectTri, echo: collectEcho, nrc: collectNrc, edms: collectEdms, report };
+  // Weekly loads (phase3.ts) are added to every run and skip themselves when they ran in the last 6 days.
+  for (const s of (env.WEEKLY_SOURCES ?? "tri_us,rq,inspections,dmr").split(",").map(s => s.trim()).filter(Boolean)) if (!sources.includes(s)) sources.push(s);
+  const fns: Record<string, () => Promise<string>> = { tri: collectTri, echo: collectEcho, nrc: collectNrc, edms: collectEdms, report,
+    tri_us: () => weekly("tri_us", collectTriUs), rq: () => weekly("rq", collectRq),
+    inspections: () => weekly("inspections", collectInspections), dmr: () => weekly("dmr", collectDmr) };
   let failures = 0;
   for (const s of sources) {
     const [{ id }] = await sql`INSERT INTO collector_runs(source, status) VALUES (${s}, 'running') RETURNING id`;
     try { const detail = await fns[s](); await sql`UPDATE collector_runs SET finished_at=now(), status='ok', detail=${detail} WHERE id=${id}`; console.log(`DONE ${s}: ${detail}`); }
     catch (e) { failures++; await sql`UPDATE collector_runs SET finished_at=now(), status='error', detail=${String(e)} WHERE id=${id}`; console.log(`ERROR ${s}: ${e}`); }
   }
+  await cleanupDownloads();
   await sql.close();
   process.exit(failures ? 1 : 0);
 }

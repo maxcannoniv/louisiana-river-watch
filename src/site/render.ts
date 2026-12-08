@@ -256,13 +256,14 @@ export function fitsTable(r: any, f: any) {
   const air = (Number(r.fugitive_air) || 0) + (Number(r.stack_air) || 0), tot = Number(r.onsite_total) || 0;
   const share = (a: number, b: number) => (b > 0 ? `${(a / b * 100) >= 1 ? Math.round(a / b * 100) : (a / b * 100).toFixed(1)}%` : "–");
   const row = (label: string, fac: any, a: any, w: any, t: any) => `<tr><td>${label}</td><td class="n">${fmtNum(fac, 0)}</td><td class="n">${fmtNum(a, 0)}</td><td class="n">${fmtNum(w, 0)}</td><td class="n">${fmtNum(t, 0)}</td><td class="n">${share(tot, Number(t))}</td></tr>`;
-  return `<h2>Where this fits</h2><p class="sub">The same chemical, ${esc(r.chemical)}, in the same year, ${r.year}, from every TRI form filed in wider areas. Pounds, as reported by the facilities.</p>
+  return `<h2>Where this fits</h2><p class="sub">The same chemical, ${esc(r.chemical)}, in the same year, ${r.year}, from every TRI form filed in wider areas${f.u_fac ? ", up to the whole United States" : ""}. Pounds, as reported by the facilities.</p>
   <table><thead><tr><th>Area</th><th class="n">Facilities reporting</th><th class="n">Air (lb)</th><th class="n">Water (lb)</th><th class="n">Total on-site (lb)</th><th class="n">This form's share of total on-site</th></tr></thead><tbody>
   ${row("This form", 1, air, r.water, tot)}
   ${r.parish ? row(esc(PARISH_LABEL(r.parish)), f.p_fac, f.p_air, f.p_water, f.p_tot) : ""}
   ${row("River parishes (11)", f.r_fac, f.r_air, f.r_water, f.r_tot)}
-  ${row("Louisiana", f.s_fac, f.s_air, f.s_water, f.s_tot)}</tbody></table>
-  <p class="note">Method: sum of every ${r.year} TRI form for ${esc(r.chemical)} reported in pounds, from EPA's TRI Basic Data Files for Louisiana, computed by Louisiana River Watch. Share = this form's total on-site release divided by the area's. <a href="/chemicals/${slugify(r.chemical)}">All ${esc(r.chemical)} reports in the river parishes</a>.</p>`;
+  ${row("Louisiana", f.s_fac, f.s_air, f.s_water, f.s_tot)}
+  ${f.u_fac ? row("United States", f.u_fac, f.u_air, f.u_water, f.u_tot) : ""}</tbody></table>
+  <p class="note">Method: sum of every ${r.year} TRI form for ${esc(r.chemical)} reported in pounds, from EPA's TRI Basic Data Files for Louisiana${f.u_fac ? " and the national file" : ""}, computed by Louisiana River Watch. Share = this form's total on-site release divided by the area's. <a href="/chemicals/${slugify(r.chemical)}">All ${esc(r.chemical)} reports in the river parishes</a>.</p>`;
 }
 
 export function triPage(d: any, path: string) {
