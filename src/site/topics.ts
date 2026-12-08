@@ -43,36 +43,35 @@ const TIMELINE: { date: string; what: string; src: string }[] = [
 ];
 
 // ---------- chart (inline SVG, no script) ----------
-const C_AIR = "#257de0", C_WATER = "#f47230";
-function chart(): string {
-  const W = 720, H = 300, L = 64, R = 12, T = 16, B = 34;
-  const max = 70000; const y = (v: number) => T + (H - T - B) * (1 - v / max);
-  const ticks = [0, 20000, 40000, 60000];
-  const slot = (W - L - R) / UC_TRI.length, bw = Math.min(26, slot / 3);
+// Small multiples (Tufte, Envisioning Information ch. 4): air and water side by side, drawn to the same scale so the
+// panels compare directly, every bar labeled with its value, no legend, gridlines or value axis. Labels state values only.
+function panelSvg(label: string, v: (t: TriYear) => number | null, max: number): string {
+  const W = 360, H = 220, X = 4, T = 34, B = 26;
+  const ih = H - T - B, slot = (W - X * 2) / UC_TRI.length, bw = Math.min(22, slot * 0.5);
+  const y = (n: number) => T + ih * (1 - n / max);
   const bars = UC_TRI.map((t, i) => {
-    const cx = L + slot * i + slot / 2; const a = air(t), w = t.water;
-    const bar = (x: number, v: number, color: string, label: string) => {
-      const top = y(v), h = Math.max(1, y(0) - top);
-      return `<g><title>${t.year}: ${label} ${fmtNum(v)} pounds (company-reported, EPA TRI)</title><path d="M${x},${y(0)} V${top + 4} q0,-4 4,-4 h${bw - 8} q4,0 4,4 V${y(0)} Z" fill="${color}"/></g>`;
-    };
-    const lab = `<text x="${cx}" y="${H - B + 18}" text-anchor="middle" class="ax">${t.year}</text>`;
-    if (a === null) return lab + `<text x="${cx}" y="${y(0) - 8}" text-anchor="middle" class="na">no form</text>`;
-    const out = [bar(cx - bw - 1, a, C_AIR, "air"), bar(cx + 1, w || 0, C_WATER, "water"), lab];
-    if (t.year === 2024) out.push(`<text x="${cx - bw / 2 - 1}" y="${y(a) - 6}" text-anchor="middle" class="dl">${fmtNum(a)}</text><text x="${cx + bw / 2 + 1}" y="${y(w || 0) - 6}" text-anchor="middle" class="dl">${fmtNum(w)}</text>`);
-    return out.join("");
+    const cx = X + slot * i + slot / 2, n = v(t);
+    const lab = `<text x="${cx}" y="${H - B + 17}" text-anchor="middle" class="ax">${t.year}</text>`;
+    if (n === null) return lab + `<text x="${cx}" y="${y(0) - 6}" text-anchor="middle" class="na">no form</text>`;
+    const h = Math.max(1, y(0) - y(n));
+    return `<g><title>${t.year}: ${label} ${fmtNum(n)} pounds (company-reported, EPA TRI)</title><rect x="${(cx - bw / 2).toFixed(1)}" y="${(y(0) - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" class="b"/></g>`
+      + `<text x="${cx}" y="${y(n) - 6}" text-anchor="middle" class="dl">${fmtNum(n)}</text>` + lab;
   }).join("");
-  const grid = ticks.map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="gl"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end" class="ax">${v ? (v / 1000) + "k" : "0"}</text>`).join("");
-  return `<figure class="chart"><figcaption><strong>1,4-dioxane releases reported by the Union Carbide St. Charles plant, pounds per year</strong><br><span class="note">Reported by the company to the EPA Toxics Release Inventory. Air is fugitive plus stack releases. The TRI forms name the Mississippi River as the receiving water.</span></figcaption>
-  <div class="legend"><span><i style="background:${C_AIR}"></i>Air</span><span><i style="background:${C_WATER}"></i>Water (Mississippi River)</span></div>
-  <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Bar chart of 1,4-dioxane releases to air and water by year, 2018 to 2024. The table below lists the same figures.">${grid}${bars}</svg></figure>`;
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="1,4-dioxane releases to ${label} by year, pounds: ${UC_TRI.map(t => `${t.year} ${v(t) === null ? "no form" : fmtNum(v(t))}`).join(", ")}"><text x="${X}" y="14" class="pt">${label === "air" ? "To air (fugitive + stack)" : "To water (Mississippi River)"}</text><line x1="${X}" x2="${W - X}" y1="${y(0)}" y2="${y(0)}" class="base"/>${bars}</svg>`;
 }
-export const TOPIC_CSS = `.chart{margin:14px 0 8px}.chart svg{width:100%;height:auto}.chart .gl{stroke:#e6e9ec}.chart .ax{font-size:12px;fill:#5b6670}
-.chart .dl{font-size:12px;fill:#1d2327;font-weight:600}.chart .na{font-size:11px;fill:#5b6670}.legend{display:flex;gap:16px;font-size:.88rem;color:#5b6670;margin-top:6px}
-.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}.lede{font-size:1.1rem}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:16px 0}
-.stat{border:1px solid #d9dee2;border-radius:6px;padding:10px 12px}.stat b{display:block;font-size:1.5rem;line-height:1.2}.stat span{font-size:.85rem;color:#5b6670}
-ol.tl{list-style:none;padding:0;border-left:2px solid #d9dee2;margin-left:6px}ol.tl li{padding:0 0 14px 16px;position:relative}ol.tl li:before{content:"";position:absolute;left:-7px;top:6px;width:12px;height:12px;border-radius:50%;background:#fff;border:2px solid #5b6670}
-ol.tl time{font-weight:600;display:block}details{border-bottom:1px solid #d9dee2;padding:8px 0}summary{cursor:pointer;font-weight:600}
-@media (max-width:860px){.chart .ax{font-size:18px}.chart .dl{font-size:17px}.chart .na{font-size:16px}.legend{flex-wrap:wrap;gap:6px 16px}}`;
+function chart(): string {
+  const max = Math.max(...UC_TRI.flatMap(t => [air(t) ?? 0, t.water ?? 0]));
+  return `<figure class="chart"><figcaption><strong>1,4-dioxane releases reported by the Union Carbide St. Charles plant, pounds per year</strong><br><span class="note">Reported by the company to the EPA Toxics Release Inventory. Both panels use the same scale; the source forms are listed in the table below. Air is fugitive plus stack releases. The TRI forms name the Mississippi River as the receiving water.</span></figcaption>
+  <div class="sm">${panelSvg("air", air, max)}${panelSvg("water", t => t.water, max)}</div></figure>`;
+}
+export const TOPIC_CSS = `.chart{margin:18px 0 10px}.chart figcaption{max-width:42em}.sm{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:12px}.sm svg{width:100%;height:auto;display:block;overflow:visible}
+.chart .b{fill:var(--data)}.chart .base{stroke:#8a877d;stroke-width:1}.chart .ax,.chart .na{font:11px var(--sans);fill:var(--muted)}.chart .dl{font:11px var(--sans);fill:var(--ink);font-variant-numeric:tabular-nums}.chart .pt{font:italic 15px var(--serif);fill:var(--ink)}
+.chart .src{font:12px/1.5 var(--sans);color:var(--muted);margin:8px 0 0}
+.stats{display:flex;flex-wrap:wrap;gap:14px 40px;margin:18px 0;padding-top:12px;border-top:1px solid var(--rule)}.stat b{display:block;font-weight:400;font-size:1.6rem;line-height:1.2}.stat span{font:.8rem/1.4 var(--sans);color:var(--muted);display:block;max-width:15em}
+ol.tl{list-style:none;padding:0;margin:8px 0;max-width:46em}ol.tl li{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:0 20px;padding:9px 0;border-top:1px solid var(--line)}ol.tl li:first-child{border-top:0}
+ol.tl time{font:.85rem/1.9 var(--sans);color:var(--muted);grid-row:span 2}ol.tl .note{grid-column:2}
+details{border-bottom:1px solid var(--line);padding:8px 0;max-width:42em}summary{cursor:pointer;font-style:italic}details p{margin:.4em 0}
+@media (max-width:600px){.sm{grid-template-columns:1fr;gap:18px}.chart .ax,.chart .na,.chart .dl{font-size:12px}ol.tl li{grid-template-columns:1fr}ol.tl time{grid-row:auto;line-height:1.5}ol.tl .note{grid-column:1}}`;
 
 // ---------- Dow / Union Carbide page ----------
 export function dowPage(actions: any[]): string {
