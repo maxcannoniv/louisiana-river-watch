@@ -8,6 +8,7 @@ import * as bp from "./bigpicture.ts";
 import { dowPage, regionPage, DOW_PATH, REGION_PATH } from "./topics.ts";
 import { chemicalsIndexPage, chemicalPage, chemicalSlugs } from "./chemicals.ts";
 import { glossaryBody } from "./explain.ts";
+import { nearPage } from "./near.ts";
 import { esc, PARISH_LABEL, parishSlug, slugParish, fmtNum, fmtMoney, fmtDate, softCase, isoDate } from "./format.ts";
 
 const BASE = (Bun.env.SITE_URL || "https://louisianariverwatch.com").replace(/\/$/, "");
@@ -63,12 +64,12 @@ async function route(req: Request): Promise<Response> {
     const urls = [...TOPIC_PATHS, ...(r ? [recordPath("tri", r.doc_ctrl_num, [softCase(r.facility_name), "1,4-Dioxane", "2024"])] : [])];
     return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map(x => `<url><loc>${esc(BASE + x)}</loc><lastmod>2026-12-08</lastmod></url>`).join("")}</urlset>`, { headers: headers("application/xml") });
   }
-  if (path === DOW_PATH) return html(dowPage(await db.facilityActions("110018861793")));
+  if (path === DOW_PATH) return html(dowPage(await db.facilityActions("110018861793"), await db.triRecord("1324222834780")));
   if (path === REGION_PATH) { const [rows, years] = await Promise.all([db.dioxaneByFacilityYear(), db.triYears()]); return html(regionPage(rows, years)); }
   if (path === "/sitemap.xml") {
     if (!INDEXING) return new Response("", { status: 404 });
     const ids = await db.sitemapIds();
-    const urls = ["/", ...TOPIC_PATHS, "/records", "/facilities", "/parishes", "/chemicals", "/glossary", "/about", "/contact", ...(await chemicalSlugs()), ...(await db.facilityIdsForSitemap()).map((r: any) => bp.facilityPath(r.trifd, r.n)), ...(await db.scopeParishes()).map(p => `/parishes/${parishSlug(p)}`),
+    const urls = ["/", ...TOPIC_PATHS, "/records", "/facilities", "/parishes", "/chemicals", "/glossary", "/near", "/about", "/contact", ...(await chemicalSlugs()), ...(await db.facilityIdsForSitemap()).map((r: any) => bp.facilityPath(r.trifd, r.n)), ...(await db.scopeParishes()).map(p => `/parishes/${parishSlug(p)}`),
       ...ids.map((r: any) => r.kind === "tri" ? recordPath("tri", r.rid, [softCase(r.s), r.a, r.e]) : r.kind === "echo" ? recordPath("echo", r.rid, [softCase(r.s), r.a, r.e]) : recordPath("nrc", r.rid, [r.a, r.s]))];
     return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.slice(0, 50000).map(x => `<url><loc>${esc(BASE + x)}</loc></url>`).join("")}</urlset>`, { headers: headers("application/xml") });
   }
@@ -85,6 +86,7 @@ async function route(req: Request): Promise<Response> {
   }
   if (path === "/facilities") return html(await bp.facilities(u));
   if (path === "/chemicals") return html(await chemicalsIndexPage());
+  if (path === "/near") return html(await nearPage(u));
   const cm = /^\/chemicals\/([a-z0-9-]+)$/.exec(path);
   if (cm) { const h = await chemicalPage(cm[1]); return h ? html(h) : notFound(); }
   if (path === "/glossary") return html(page({ title: "Glossary: terms in TRI, ECHO and NRC records", path, body: glossaryBody(), description: "Plain-language definitions of the terms used in EPA Toxics Release Inventory, EPA ECHO enforcement and National Response Center records, with agency sources." }));
@@ -163,6 +165,7 @@ ${fresh ? `<ul>${fresh}</ul>` : ""}
 <li>This site uses no advertising and no analytics trackers, and sets no cookies of its own.</li>
 <li>If you use the <a href="/contact">contact form</a> or email us, we keep what you send, plus the connection address and browser type for spam control, only to review and answer your message. It is not published or sold. It passes through the service providers that run this site (web hosting, email delivery and the domain's network service) only so the message can reach us.</li>
 <li>To ask that we delete a message you sent, use the <a href="/contact">contact form</a> or email <a href="mailto:contact@louisianariverwatch.com">contact@louisianariverwatch.com</a>.</li>
+<li>The <a href="/near">Near a ZIP code</a> page uses the ZIP code you enter only to compute distances, with a table of ZIP code locations kept on this site. The site does not store it or send it to any outside service; like any page address, it can appear in the hosting provider's standard server logs.</li>
 <li>The hosting provider keeps standard server logs.</li>
 <li>This site is not directed to children under 13.</li></ul>
 <h2 id="independence">Independence</h2><p>Louisiana River Watch is an independent informational project. It is not a government agency and is not affiliated with, sponsored by, or endorsed by the U.S. EPA, U.S. Coast Guard, Louisiana Department of Environmental Quality, or any other government entity. Agency names are used only to identify sources.</p>` }));

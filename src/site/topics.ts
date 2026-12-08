@@ -2,7 +2,7 @@
 // Same editorial rules as every page: each sentence traces to a linked government record, attributed to it.
 // Figures in UC_TRI were checked against EPA Envirofacts on 2026-12-07 (tri_release_qty by document control number).
 import { esc, softCase, PARISH_LABEL, fmtNum, fmtMoney, fmtDate, isoDate, statuteName } from "./format.ts";
-import { page, recordPath, SITE } from "./render.ts";
+import { page, recordPath, SITE, fitsTable } from "./render.ts";
 
 const BASE = (Bun.env.SITE_URL || "https://louisianariverwatch.com").replace(/\/$/, "");
 export const DOW_PATH = "/dow-hahnville-1-4-dioxane";
@@ -74,7 +74,7 @@ details{border-bottom:1px solid var(--line);padding:8px 0;max-width:42em}summary
 @media (max-width:600px){.sm{grid-template-columns:1fr;gap:18px}.chart .ax,.chart .na,.chart .dl{font-size:12px}ol.tl li{grid-template-columns:1fr}ol.tl time{grid-row:auto;line-height:1.5}ol.tl .note{grid-column:1}}`;
 
 // ---------- Dow / Union Carbide page ----------
-export function dowPage(actions: any[]): string {
+export function dowPage(actions: any[], rec?: { r: any; fits: any } | null): string {
   const t24 = UC_TRI.find(t => t.year === 2024)!, t22 = UC_TRI.find(t => t.year === 2022)!;
   const tot24 = total(t24)!, tot22 = total(t22)!, ratio = (tot24 / tot22).toFixed(1);
   const title = "Union Carbide (Dow) Hahnville plant 1,4-dioxane releases: the government records";
@@ -109,6 +109,8 @@ export function dowPage(actions: any[]): string {
   <table><thead><tr><th>Year</th><th class="n">Fugitive air (lb)</th><th class="n">Stack air (lb)</th><th class="n">Water (lb)</th><th class="n">Total (lb)</th><th>TRI form</th></tr></thead><tbody>${triRows}</tbody></table>
   <p class="note">Source: EPA Toxics Release Inventory forms filed by Union Carbide for TRI facility ${UC.trifd}, read from EPA Envirofacts on 2026-12-07. Also on this site: <a href="${esc(recordPath("tri", "1324222834780", ["St Charles Operations (Taft/Star) Union Carbide Corp", "1,4-Dioxane", "2024"]))}">the 2024 TRI record</a>.</p>
 
+  ${rec ? fitsTable(rec.r, rec.fits) : ""}
+  <p>All facilities' reports of this chemical in the river parishes, by year: <a href="/chemicals/1-4-dioxane">1,4-dioxane</a>. For what 1,4-dioxane is and how it is used, see the U.S. Agency for Toxic Substances and Disease Registry's <a href="https://wwwn.cdc.gov/TSP/ToxFAQs/ToxFAQsLanding.aspx" rel="nofollow">ToxFAQs</a>.</p>
   <h2>Timeline of records</h2>
   <ol class="tl">${TIMELINE.map(e => `<li><time datetime="${e.date}">${fmtDate(e.date)}</time>${e.what}<div class="note">Source: ${e.src}</div></li>`).join("")}</ol>
   <p class="note">These entries give each record's date and the description its agency lists. River Watch has not yet read the full text of these documents and has not confirmed which of the enforcement actions or permit changes concern 1,4-dioxane. A notice or order listed here is shown as the agency recorded it; this page does not state whether any violation occurred. This page will be updated as each document is read.</p>

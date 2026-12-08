@@ -261,3 +261,39 @@ export async function chemical(name: string) {
   const range = (await sql`SELECT min(year) lo, max(year) hi FROM tri_releases`)[0];
   return { years, state, facs: facs.sort((a: any, b: any) => String(a.facility_name).localeCompare(String(b.facility_name), "en", { numeric: true })), info, range };
 }
+
+// ---------- map and near me ----------
+export async function mapPoints(nrcYear: number, parish?: string) {
+  const w = parish ? "parish = $2" : `parish IN ${SCOPE}`, args: unknown[] = parish ? [nrcYear, parish] : [nrcYear];
+  const fac = await sql.unsafe(`SELECT trifd, max(facility_name) facility_name, avg(lat) lat, avg(lon) lon FROM tri_releases
+    WHERE lat IS NOT NULL AND lon IS NOT NULL AND ${w} AND $1::int IS NOT NULL GROUP BY trifd`, args);
+  const nrc = await sql.unsafe(`SELECT seqnos, incident_at, nearest_city, lat, lon FROM nrc_incidents
+    WHERE lat IS NOT NULL AND lon IS NOT NULL AND extract(year FROM incident_at) = $1 AND ${w}`, args);
+  return { fac, nrc };
+}
+// Everything with a location within `radius` miles of a point (rough box filter here; exact distance in JS).
+export async function nearby(lat: number, lon: number, radius: number, since: string) {
+  const dLat = radius / 69, dLon = radius / (69 * Math.cos(lat * Math.PI / 180));
+  const box = [lat - dLat, lat + dLat, lon - dLon, lon + dLon];
+  const fac = await sql`SELECT trifd, max(facility_name) facility_name, max(parish) parish, avg(lat) lat, avg(lon) lon, max(year) last_year, count(DISTINCT chemical)::int chems, max(frs_id) frs_id
+    FROM tri_releases WHERE lat BETWEEN ${box[0]} AND ${box[1]} AND lon BETWEEN ${box[2]} AND ${box[3]} GROUP BY trifd`;
+  const echo = await sql`SELECT f.registry_id, f.name, f.parish, f.lat, f.lon, count(*) FILTER (WHERE a.kind='formal')::int formal, count(*) FILTER (WHERE a.kind<>'formal')::int notices
+    FROM echo_facilities f JOIN echo_actions a USING (registry_id) WHERE f.lat BETWEEN ${box[0]} AND ${box[1]} AND f.lon BETWEEN ${box[2]} AND ${box[3]} AND a.action_date >= ${since}::date
+    GROUP BY f.registry_id, f.name, f.parish, f.lat, f.lon`;
+  const nrc = await sql`SELECT seqnos, incident_at, incident_type, nearest_city, parish, lat, lon,
+      (SELECT string_agg(DISTINCT m.material, '; ') FROM nrc_materials m WHERE m.seqnos=i.seqnos) materials
+    FROM nrc_incidents i WHERE lat BETWEEN ${box[0]} AND ${box[1]} AND lon BETWEEN ${box[2]} AND ${box[3]} AND incident_at >= ${since}::date ORDER BY incident_at DESC`;
+  return { fac, echo, nrc };
+}
+// Facility-level measures by year (TRI for this facility; ECHO for its FRS registry ID).
+export async function facilityMeasures(trifd: string, frs: string | null) {
+  const tri = await sql.unsafe(`SELECT year, 1 facilities, count(*)::int forms,
+      sum(coalesce(fugitive_air,0)+coalesce(stack_air,0)) FILTER (WHERE ${LB}) air, sum(coalesce(water,0)) FILTER (WHERE ${LB}) water,
+      sum(greatest(coalesce(onsite_total,0)-coalesce(fugitive_air,0)-coalesce(stack_air,0)-coalesce(water,0),0)) FILTER (WHERE ${LB}) land,
+      sum(coalesce(offsite_total,0)) FILTER (WHERE ${LB}) offsite, coalesce(sum(coalesce(onsite_total,0)) FILTER (WHERE ${LB} AND carcinogen),0) carc
+    FROM tri_releases WHERE trifd = $1 GROUP BY year ORDER BY year`, [trifd]);
+  const echo = frs ? await sql`SELECT extract(year FROM action_date)::int AS year, count(*) FILTER (WHERE kind='formal')::int formal,
+      count(*) FILTER (WHERE kind<>'formal')::int notices, coalesce(sum(coalesce(penalty,0)) FILTER (WHERE kind='formal'),0) penalties, max(action_date) last
+    FROM echo_actions WHERE registry_id = ${frs} AND action_date >= date '2022-01-01' GROUP BY 1 ORDER BY 1` : [];
+  return { tri, echo };
+}
