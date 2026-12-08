@@ -1,0 +1,9 @@
+{
+  "name": "louisiana-river-watch",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "collect": "bun src/collector.ts",
+    "smoke": "bun test/smoke.ts"
+  }
+}
