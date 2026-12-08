@@ -17,8 +17,8 @@ export const howLine = (pts: Pt[], unit = "") => `Each bar is one ${/^\d{4}$/.te
 
 // Column chart. Every bar carries its value, so no value axis or gridlines are needed. A bar with a note
 // (a year still in progress) is drawn lighter and labeled with the date it runs to. A dash marks no data.
-export function columns(pts: Pt[], o: { title: string; unit?: string; height?: number; caption?: string; source?: string; how?: string; small?: boolean; tableLabel?: string }) {
-  const H = o.height ?? (o.small ? 80 : 200), W = o.small ? 260 : 600, padX = 6, padT = 20, padB = pts.some(p => p.note) ? 38 : 24;
+export function columns(pts: Pt[], o: { title: string; unit?: string; height?: number; caption?: string; source?: string; how?: string; small?: boolean; compact?: boolean; tableLabel?: string }) {
+  const H = o.height ?? (o.small ? 80 : o.compact ? 190 : 200), W = o.small ? 260 : o.compact ? 340 : 600, padX = 6, padT = 20, padB = pts.some(p => p.note) ? 38 : 24;
   const max = Math.max(1, ...pts.map(p => p.v ?? 0));
   const iw = W - padX * 2, ih = H - padT - padB, band = iw / Math.max(1, pts.length), bw = Math.min(o.small ? 14 : 30, band * 0.46);
   const y = (v: number) => padT + ih - (v / max) * ih;
@@ -34,9 +34,9 @@ export function columns(pts: Pt[], o: { title: string; unit?: string; height?: n
     const xl = `<text x="${cx}" y="${H - padB + 16}" class="ax" text-anchor="middle">${esc(p.x)}</text>${p.note ? `<text x="${cx}" y="${H - padB + 31}" class="ax nt" text-anchor="middle">${esc(shortNote(p.note))}</text>` : ""}`;
     return `<g class="hit" tabindex="0" data-tip="${esc(tip)}"><rect x="${(padX + band * i).toFixed(1)}" y="${padT}" width="${band.toFixed(1)}" height="${ih + padB}" fill="transparent"/>${mark}${label}${xl}</g>`;
   }).join("");
-  const svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.title)}: ${esc(pts.map(p => `${p.x} ${fmtVal(p.v, o.unit)}`).join(", "))}" class="chart${o.small ? " small" : ""}"><line x1="${padX}" x2="${W - padX}" y1="${y(0)}" y2="${y(0)}" class="base"/>${bars}</svg>`;
+  const svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.title)}: ${esc(pts.map(p => `${p.x} ${fmtVal(p.v, o.unit)}`).join(", "))}" class="chart${o.small ? " small" : ""}${o.compact ? " compact" : ""}"><line x1="${padX}" x2="${W - padX}" y1="${y(0)}" y2="${y(0)}" class="base"/>${bars}</svg>`;
   const table = `<details class="tv"><summary>Show as table</summary><table><thead><tr><th>${esc(o.tableLabel || "Year")}</th><th class="n">${esc(o.unit ? o.unit[0].toUpperCase() + o.unit.slice(1) : "Value")}</th></tr></thead><tbody>${pts.map(p => `<tr><td>${esc(p.x)}${p.note ? ` <span class="note">(${esc(p.note)})</span>` : ""}</td><td class="n">${fmtVal(p.v)}</td></tr>`).join("")}</tbody></table></details>`;
-  return `<figure class="fig">${o.small || !o.caption ? "" : `<figcaption class="note">${esc(o.caption)}</figcaption>`}${svg}${o.small ? "" : `<p class="how">How to read this: ${esc(o.how ?? howLine(pts, o.unit))}</p>`}${o.source && !o.small ? `<p class="src">Source: ${o.source}</p>` : ""}${o.small ? "" : table}</figure>`;
+  return `<figure class="fig">${o.small || !o.caption ? "" : `<figcaption class="note">${esc(o.caption)}</figcaption>`}${svg}${o.small || o.how === "" ? "" : `<p class="how">How to read this: ${esc(o.how ?? howLine(pts, o.unit))}</p>`}${o.source && !o.small ? `<p class="src">Source: ${o.source}</p>` : ""}${o.small ? "" : table}</figure>`;
 }
 
 // Inline horizontal bar (share of the top value). Flat hairline, no rounded ends.
@@ -64,7 +64,7 @@ export const CHART_CSS = `
 details.tv{font:13px var(--sans);margin-top:6px}details.tv summary{cursor:pointer;color:var(--muted)}details.tv table{max-width:420px}
 svg.spark{display:inline-block;vertical-align:-2px}
 .meter{display:inline-block;width:120px;height:6px;background:#ebe9e0;vertical-align:middle;margin-right:8px}.meter span{display:block;height:6px;background:var(--data)}
-@media (max-width:860px){.chart .ax{font-size:19px}.chart .ax.nt{font-size:17px}.chart .vl{font-size:19px}.chart.small .ax{font-size:12px}}
+@media (max-width:860px){.chart .ax{font-size:19px}.chart .ax.nt{font-size:17px}.chart .vl{font-size:19px}.chart.small .ax,.chart.compact .ax{font-size:12px}.chart.compact .ax.nt{font-size:11px}.chart.compact .vl{font-size:12px}}
 #tip{position:fixed;pointer-events:none;background:#2b2b2b;color:#fffff8;font:13px var(--sans);padding:4px 7px;display:none;z-index:9;max-width:280px}
 `;
 export const CHART_JS = `<div id="tip" role="status"></div><script>(()=>{const t=document.getElementById('tip');const show=(e,el)=>{t.textContent=el.dataset.tip;t.style.display='block';const r=el.getBoundingClientRect();const x=e&&e.clientX?e.clientX:r.left+r.width/2,y=e&&e.clientY?e.clientY:r.top;t.style.left=Math.min(innerWidth-290,x+12)+'px';t.style.top=(y-36)+'px'};document.querySelectorAll('[data-tip]').forEach(el=>{el.addEventListener('pointermove',e=>show(e,el));el.addEventListener('focus',()=>show(null,el));el.addEventListener('pointerleave',()=>t.style.display='none');el.addEventListener('blur',()=>t.style.display='none')})})()</script>`;

@@ -5,6 +5,7 @@ import type { FeedRow, Filters } from "./db.ts";
 import { CHART_CSS, CHART_JS } from "./charts.ts";
 import { CONTACT_CSS } from "./contact.ts";
 import { whatIs, LABEL_TERM, term, EXPLAIN_CSS } from "./explain.ts";
+import { MAP_CSS } from "./map.ts";
 import { PAGE_SIZE } from "./db.ts";
 
 export const SITE = "Louisiana River Watch";
@@ -69,8 +70,8 @@ nav{display:flex;align-items:baseline;gap:2px 18px;flex-wrap:wrap;font-family:va
 nav a{color:var(--muted);text-decoration:none;white-space:nowrap;padding:2px 0;border-bottom:1px solid transparent}nav a:hover{color:var(--ink)}nav a.on{color:var(--ink);border-bottom-color:var(--ink)}
 nav a.navcta{color:var(--link)}nav a.navcta:hover{color:var(--ink)}
 .report{margin:40px 0 0;padding:12px 0 0;border-top:1px solid var(--line);font-size:.92rem;color:var(--muted)}
-.hero{padding:44px 0 6px}
-.hero h1{font-size:2.3rem;line-height:1.15;font-weight:400;margin:0 0 14px;max-width:24em}.hero p{color:var(--ink2);font-size:1.15rem;max-width:38em;margin:0}
+.hero{padding:30px 0 0}
+.hero h1{font-size:2.1rem;line-height:1.15;font-weight:400;margin:0 0 14px;max-width:24em}.hero p{color:var(--ink2);font-size:1.15rem;max-width:38em;margin:0}
 main{padding:24px 0 56px}
 h1{font-size:2rem;line-height:1.2;font-weight:400;margin:.2em 0 .5em}
 h2{font-size:1.4rem;line-height:1.3;font-weight:400;font-style:italic;margin:1.6em 0 .3em}h3{font-size:1.05rem;font-weight:400;font-style:italic;margin:0}
@@ -149,7 +150,7 @@ ul.cols2{columns:2;column-gap:32px;padding-left:18px;margin:6px 0 0;max-width:no
 `;
 
 const LOGO = `<svg width="22" height="22" viewBox="0 0 26 26" aria-hidden="true"><path d="M3 15c2.5-3 5-3 7.5 0s5 3 7.5 0 3-2 5-2" stroke="#4a6782" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M3 9.5c2.5-3 5-3 7.5 0s5 3 7.5 0 3-2 5-2" stroke="#b5c3d0" stroke-width="2" fill="none" stroke-linecap="round"/></svg>`;
-const NAV: [string, string][] = [["/", "Overview"], ["/dow-hahnville-1-4-dioxane", "Dow 1,4-dioxane"], ["/facilities", "Facilities"], ["/parishes", "Parishes"], ["/chemicals", "Chemicals"], ["/records", "All records"], ["/about", "About"], ["/contact", "Contact"]];
+const NAV: [string, string][] = [["/", "Overview"], ["/dow-hahnville-1-4-dioxane", "Dow 1,4-dioxane"], ["/facilities", "Facilities"], ["/parishes", "Parishes"], ["/chemicals", "Chemicals"], ["/near", "Near me"], ["/records", "All records"], ["/about", "About"], ["/contact", "Contact"]];
 
 const SITE_LD = [{ "@context": "https://schema.org", "@type": "WebSite", name: SITE, url: BASE + "/", description: "Public government records on reported chemical releases, incident reports and enforcement along the lower Mississippi River in Louisiana.", inLanguage: "en-US" },
   { "@context": "https://schema.org", "@type": "Organization", name: SITE, url: BASE + "/", email: "contact@louisianariverwatch.com", contactPoint: { "@type": "ContactPoint", contactType: "corrections", email: "contact@louisianariverwatch.com", url: BASE + "/contact" } }];
@@ -165,7 +166,7 @@ export function page(o: { title: string; description?: string; path: string; bod
 <link rel="icon" href="data:image/svg+xml,${encodeURIComponent(LOGO.replace('aria-hidden="true"', 'xmlns="http://www.w3.org/2000/svg"'))}">
 <meta property="og:title" content="${esc(o.title)}"><meta property="og:site_name" content="${SITE}"><meta property="og:type" content="${o.path === "/" ? "website" : "article"}"><meta property="og:url" content="${esc(BASE + o.path)}"><meta property="og:locale" content="en_US"><meta name="twitter:card" content="summary"><meta name="twitter:title" content="${esc(o.title)}">${o.description ? `<meta name="twitter:description" content="${esc(o.description)}">` : ""}${o.description ? `<meta property="og:description" content="${esc(o.description)}">` : ""}
 ${[...(o.path === "/" ? [SITE_LD] : []), ...(Array.isArray(o.jsonld) ? o.jsonld : o.jsonld ? [o.jsonld] : [])].map(j => `<script type="application/ld+json">${JSON.stringify(j).replace(/</g, "\\u003c")}</script>`).join("")}
-<style>${CSS}${CHART_CSS}${CONTACT_CSS}${EXPLAIN_CSS}</style></head><body>
+<style>${CSS}${CHART_CSS}${CONTACT_CSS}${EXPLAIN_CSS}${MAP_CSS}</style></head><body>
 <header class="top"><div class="wrap"><a class="brand" href="/">${LOGO}<span>${SITE}</span></a>
 <input type="checkbox" id="navt" class="navt" aria-label="Show menu"><label for="navt" class="navbtn" aria-hidden="true"><i></i><b>Menu</b></label>
 <nav aria-label="Main">${NAV.map(([h, l]) => `<a href="${h}" class="${h === "/contact" ? "navcta" : ""}${on(h) ? " on" : ""}"${on(h) ? ' aria-current="page"' : ""}>${l}</a>`).join("")}</nav></div></header>
@@ -250,7 +251,7 @@ const penaltyText = (p: any) => (Number(p) > 0 ? fmtMoney(p) : "none listed ($0 
 
 // "Where this fits": the same chemical and year in the parish, the river parishes and Louisiana. Same three levels on every
 // TRI record, computed by one rule, so the comparison is never chosen per record. Shares are arithmetic; no words of size.
-function fitsTable(r: any, f: any) {
+export function fitsTable(r: any, f: any) {
   if (!f || !(Number(f.s_fac) > 0) || !String(r.unit || "Pounds").toLowerCase().startsWith("pound")) return "";
   const air = (Number(r.fugitive_air) || 0) + (Number(r.stack_air) || 0), tot = Number(r.onsite_total) || 0;
   const share = (a: number, b: number) => (b > 0 ? `${(a / b * 100) >= 1 ? Math.round(a / b * 100) : (a / b * 100).toFixed(1)}%` : "–");
