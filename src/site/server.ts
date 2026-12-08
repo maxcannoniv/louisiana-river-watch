@@ -3,7 +3,7 @@
 import { sql } from "bun";
 import * as db from "./db.ts";
 import { contactBody, handleContact } from "./contact.ts";
-import { page, feedList, filtersForm, notableToggle, pager, triPage, echoPage, nrcPage, recordPath, INDEXING, INDEX_TOPICS, TOPIC_PATHS, indexable, SITE, SOURCE_LABEL } from "./render.ts";
+import { page, feedList, filtersForm, notableToggle, pager, triPage, echoPage, nrcPage, recordPath, INDEXING, INDEX_TOPICS, TOPIC_PATHS, indexable, SITE, SOURCE_LABEL, CF_BEACON } from "./render.ts";
 import * as bp from "./bigpicture.ts";
 import { dowPage, regionPage, DOW_PATH, REGION_PATH } from "./topics.ts";
 import { chemicalsIndexPage, chemicalPage, chemicalSlugs } from "./chemicals.ts";
@@ -162,7 +162,7 @@ ${fresh ? `<ul>${fresh}</ul>` : ""}
 <li>Appearing on this site, in a list or above a size threshold does not mean that any company or person did anything wrong or caused harm.</li>
 <li>Nothing on this site is legal, medical or health advice.</li></ul>
 <h2 id="privacy">Privacy</h2><ul>
-<li>This site uses no advertising and no analytics trackers, and sets no cookies of its own.</li>
+${CF_BEACON ? `<li>This site uses no advertising and sets no cookies. To count visits, it uses Cloudflare Web Analytics, which does not use cookies, does not track you across sites, and reports only aggregate figures such as page views, referring sites and country. It is not used to identify individual visitors. See <a href="https://www.cloudflare.com/web-analytics/">Cloudflare Web Analytics</a>.</li>` : `<li>This site uses no advertising and no analytics trackers, and sets no cookies of its own.</li>`}
 <li>If you use the <a href="/contact">contact form</a> or email us, we keep what you send, plus the connection address and browser type for spam control, only to review and answer your message. It is not published or sold. It passes through the service providers that run this site (web hosting, email delivery and the domain's network service) only so the message can reach us.</li>
 <li>To ask that we delete a message you sent, use the <a href="/contact">contact form</a> or email <a href="mailto:contact@louisianariverwatch.com">contact@louisianariverwatch.com</a>.</li>
 <li>The <a href="/near">Near a ZIP code</a> page uses the ZIP code you enter only to compute distances, with a table of ZIP code locations kept on this site. The site does not store it or send it to any outside service; like any page address, it can appear in the hosting provider's standard server logs.</li>

@@ -14,6 +14,9 @@ const BASE = (Bun.env.SITE_URL || "https://louisianariverwatch.com").replace(/\/
 // Anything else (default): noindex everywhere. Turn on only with Max's approval.
 export const INDEXING = Bun.env.INDEXING === "on";
 const GSV = Bun.env.GOOGLE_SITE_VERIFICATION || ""; // Search Console HTML-tag verification token
+// Cloudflare Web Analytics site token (cookie-free, aggregate page-view counts). Unset = no beacon.
+export const CF_BEACON = Bun.env.CF_BEACON_TOKEN || "";
+const BEACON = CF_BEACON ? `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='${esc(JSON.stringify({ token: CF_BEACON }))}'></script>` : "";
 export const INDEX_TOPICS = INDEXING || Bun.env.INDEXING === "topics";
 export const TOPIC_PATHS = ["/dow-hahnville-1-4-dioxane", "/1-4-dioxane-louisiana-river-parishes"];
 export const TOPIC_RECORD_PREFIXES = ["/records/tri/1324222834780"]; // Union Carbide St. Charles, 1,4-dioxane, TRI 2024
@@ -173,7 +176,7 @@ ${[...(o.path === "/" ? [SITE_LD] : []), ...(Array.isArray(o.jsonld) ? o.jsonld 
 ${o.hero ? `<section class="hero"><div class="wrap">${o.hero}</div></section>` : ""}
 <main><div class="wrap">${wrapTables(/class="(panel|grid|tiles)/.test(o.body) ? o.body : `<article class="panel">${o.body}</article>`)}${o.path === "/contact" ? "" : `<p class="report">See an error or have a question about this page? <a href="/contact?page=${encodeURIComponent(o.path)}">Contact us</a>, or email <a href="mailto:contact@louisianariverwatch.com">contact@louisianariverwatch.com</a>.</p>`}</div></main>
 <footer><div class="wrap cols"><div><b>${SITE}</b>Public government records on reported chemical releases, incident reports and enforcement along the Mississippi River from Baton Rouge to the Gulf, shown as the sources list them. Every record links to its source. TRI figures are submitted by the facilities and compiled by EPA; NRC entries are initial reports and are not verified; an ECHO listing is an agency action, not a court finding. Information is provided as is and may contain errors; check the linked source before relying on it. Appearing on this site does not mean any company or person did anything wrong.<p class="indep">Louisiana River Watch is an independent informational project. It is not a government agency and is not affiliated with, sponsored by, or endorsed by the U.S. EPA, the U.S. Coast Guard, the Louisiana Department of Environmental Quality, or any other government entity.</p></div>
-<div><b>Sources</b>EPA Toxics Release Inventory · EPA ECHO · National Response Center<br><a href="/about">How this site works</a><br><a href="/glossary">Glossary</a><br><a href="/contact">Report an error</a></div></div></footer>${CHART_JS}
+<div><b>Sources</b>EPA Toxics Release Inventory · EPA ECHO · National Response Center<br><a href="/about">How this site works</a><br><a href="/glossary">Glossary</a><br><a href="/contact">Report an error</a></div></div></footer>${CHART_JS}${BEACON}
 </body></html>`;
 }
 
