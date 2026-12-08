@@ -65,7 +65,7 @@ export async function home() {
   const ePen = yearSeries(echo, "penalties", 2022, hiNow, y => (y === hiNow ? partial(echo.at(-1)?.last) : undefined));
 
   const hero = `<h1>What the government records show along the lower Mississippi</h1>
-  <p>Chemical release reports, spill reports and enforcement records for the eleven parishes from Baton Rouge to the Gulf, as filed with EPA, the Louisiana Department of Environmental Quality and the National Response Center. Every number links to its source.</p>`;
+  <p>Chemical release reports, spill reports and enforcement records for the eleven parishes from Baton Rouge to the Gulf, as filed with EPA, the Louisiana Department of Environmental Quality and the National Response Center. Every record links to its source, and each chart states how it was computed.</p>`;
   const tiles = `<div class="tiles">
    ${tLast ? `<a class="tile" href="#releases"><div class="lbl">TRI-listed chemicals that facilities reported releasing to air and water in ${tLast.year}</div><div class="big">${short(Number(tLast.air) + Number(tLast.water))} lb</div><p class="sub">${tLast.facilities} facilities · EPA Toxics Release Inventory</p></a>` : ""}
    ${nFull ? `<a class="tile" href="#spills"><div class="lbl">Incident reports made to the National Response Center in ${nFull.year}</div><div class="big">${fmtNum(nFull.reports)}</div><p class="sub">In ${fmtNum(nFull.notable)}, the caller reported 100+ gallons reaching water · unverified</p></a>` : ""}
