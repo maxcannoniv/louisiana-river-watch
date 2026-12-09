@@ -1,6 +1,7 @@
 // "Near me": records with a location within 5 miles of a ZIP code's center point. Uses a static table of Census ZIP
 // (ZCTA) points, so the ZIP is never sent to any outside service and is not stored by this site.
 // Lists are ordered by distance only. Distance is a plain fact; it does not show exposure.
+import { BASELINE_DATE, ECHO_YEARS } from "../baseline.ts";
 import * as db from "./db.ts";
 import { page, recordPath } from "./render.ts";
 import { zipPoint, miles } from "./map.ts";
@@ -20,8 +21,8 @@ export async function nearPage(u: URL) {
   if (!zip) return page({ title: "Records near a ZIP code", path: "/near", body: intro, description: "Find chemical release reports, enforcement listings and incident reports near a Louisiana ZIP code." });
   const pt = /^\d{5}$/.test(zip) ? zipPoint(zip) : undefined;
   if (!pt) return page({ title: "Records near a ZIP code", path: "/near", body: intro + `<p><strong>${esc(zip)}</strong> is not in the list of Louisiana ZIP code areas this site uses (2010 Census). Try a nearby ZIP code.</p>` });
-  const since = `${new Date().getUTCFullYear() - 5}-01-01`;
-  const near = await db.nearby(pt[0], pt[1], RADIUS, since);
+  const since = BASELINE_DATE, echoSince = `${new Date().getUTCFullYear() - ECHO_YEARS}-01-01`;
+  const near = await db.nearby(pt[0], pt[1], RADIUS, since, echoSince);
   const dist = (r: any) => miles(pt, [Number(r.lat), Number(r.lon)]);
   const fac = near.fac.map((r: any) => ({ ...r, d: dist(r) })).filter((r: any) => r.d <= RADIUS).sort((a: any, b: any) => a.d - b.d);
   const echo = near.echo.map((r: any) => ({ ...r, d: dist(r) })).filter((r: any) => r.d <= RADIUS).sort((a: any, b: any) => a.d - b.d);
@@ -32,7 +33,7 @@ export async function nearPage(u: URL) {
   const body = `${intro}
   <h2>Facilities that filed TRI forms (${fac.length})</h2>${whatIs("tri")}
   ${banded(fac, r => `<td><a href="${facilityPath(r.trifd, r.facility_name)}">${esc(softCase(r.facility_name))}</a></td><td>${esc(PARISH_LABEL(r.parish).replace(" Parish", ""))}</td><td class="n">${r.chems}</td><td class="n">${r.last_year}</td>`, `<th>Facility</th><th>Parish</th><th class="n">Chemicals reported</th><th class="n">Latest TRI year</th>`)}
-  <h2>Facilities with ${term("formal-action", "enforcement listings")} in EPA ECHO since ${since.slice(0, 4)} (${echo.length})</h2>${whatIs("echo")}
+  <h2>Facilities with ${term("formal-action", "enforcement listings")} in EPA ECHO since ${echoSince.slice(0, 4)} (${echo.length})</h2>${whatIs("echo")}
   ${banded(echo, r => `<td><a href="/records?source=echo&amp;q=${encodeURIComponent(softCase(r.name))}">${esc(softCase(r.name))}</a></td><td class="n">${r.formal}</td><td class="n">${r.notices}</td>`, `<th>Facility (as named in ECHO)</th><th class="n">Formal actions</th><th class="n">Notices</th>`)}
   <h2>Reports to the National Response Center since ${since.slice(0, 4)} (${nrc.length})</h2>${whatIs("nrc")}
   ${nrc.length ? `<table><thead><tr><th>Date</th><th class="n">Distance</th><th>Near (as reported)</th><th>Material (as reported)</th></tr></thead><tbody>${nrc.slice(0, 200).map((r: any) => `<tr><td><a href="${esc(recordPath("nrc", r.seqnos, [r.incident_type, r.nearest_city, isoDate(r.incident_at)]))}">${fmtDate(r.incident_at)}</a></td><td class="n">${mi(r.d)}</td><td>${esc(softCase(r.nearest_city) || "")}</td><td>${esc(r.materials ? softCase(String(r.materials)) : "not listed")}</td></tr>`).join("")}</tbody></table>${nrc.length > 200 ? `<p class="note">Showing the 200 most recent.</p>` : ""}` : `<p class="note">None within ${RADIUS} miles with a location in the report.</p>`}

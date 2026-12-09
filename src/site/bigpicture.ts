@@ -1,5 +1,6 @@
 // Big-picture pages: home, companies, facility, parish overview. Every figure is computed from the stored records,
 // with the method stated beside it. Words stay neutral: "reported", "listed", never judgment.
+import { BASELINE_YEAR } from "../baseline.ts";
 import * as db from "./db.ts";
 import { page, feedList, recordPath, SITE, TRI_CONTEXT, clip, type Loaded } from "./render.ts";
 import { columns, spark, meter, type Pt } from "./charts.ts";
@@ -174,14 +175,14 @@ const PROGRAM: Record<string, string> = { CAA: "Clean Air Act", CWA: "Clean Wate
 function inspPanel(rows: any[], frs: string) {
   const body = rows.length ? `<table><thead><tr><th>Date</th><th>Law</th><th>Type (as listed)</th><th>Agency</th></tr></thead><tbody>${rows.map(r => `<tr><td>${fmtDate(r.insp_date)}</td><td>${esc(PROGRAM[r.program] || r.program)}</td><td>${esc(r.insp_type || "")}</td><td>${esc(r.agency || "")}</td></tr>`).join("")}</tbody></table>`
     : `<p>No inspections are listed in ECHO for this facility's FRS ID in the period loaded here.</p>`;
-  return panel({ kicker: "EPA ECHO", title: "Inspections listed", sub: `Inspections and evaluations EPA or LDEQ recorded for this facility (FRS ID ${esc(frs)}) since December 2021, newest first. A listing records that an inspection took place; it does not say what it found. ${term("inspection", "What this means")}.`, body: body + `<p class="note">Source: EPA ECHO data downloads (ICIS-Air, ICIS-NPDES and RCRAInfo).</p>` });
+  return panel({ kicker: "EPA ECHO", title: "Inspections listed", sub: `Inspections and evaluations EPA or LDEQ recorded for this facility (FRS ID ${esc(frs)}) since ${BASELINE_YEAR}, newest first. A listing records that an inspection took place; it does not say what it found. ${term("inspection", "What this means")}.`, body: body + `<p class="note">Source: EPA ECHO data downloads (ICIS-Air, ICIS-NPDES and RCRAInfo).</p>` });
 }
 function ldeqPanel(d: { ais: any[]; docs: any[]; total: number }, trifd: string) {
   if (!d.ais.length) return "";
   const aiList = d.ais.map((a: any) => `${esc(softCase(a.name) || "LDEQ site")} (Agency Interest ${esc(String(a.ai))})`).join("; ");
   const body = d.docs.length ? `<table><thead><tr><th>Date</th><th>Type (as listed)</th><th>Reference</th><th>Document</th></tr></thead><tbody>${d.docs.map((r: any) => `<tr><td>${fmtDate(r.document_date)}</td><td>${esc([r.document_type, r.document_subtype].filter(Boolean).join(": "))}</td><td>${r.refs.length ? esc(r.refs.join(", ")) : "–"}</td><td><a href="${esc(r.url)}" rel="nofollow">LDEQ ${esc(String(r.id))}</a>${r.pages ? ` <span class="note">(${r.pages} p.)</span>` : ""}</td></tr>`).join("")}</tbody></table>${d.total > d.docs.length ? `<p class="note">Showing the ${d.docs.length} most recent of ${fmtNum(d.total)} listings. Search LDEQ's document system by Agency Interest number for the rest.</p>` : ""}`
     : `<p>LDEQ's document system lists none of these document types for this site in the period loaded here.</p>`;
-  return panel({ kicker: "LDEQ document system (EDMS)", title: "Documents LDEQ lists for this facility", sub: `Incident reports, inspections, permits, compliance and enforcement documents that the Louisiana Department of Environmental Quality's Electronic Document Management System lists for ${aiList}, newest first, since December 2021. LDEQ lists this facility's TRI ID (${esc(trifd)}) among the site's identifiers. Dates and types are shown as LDEQ lists them; reference numbers (incident and enforcement numbers) are taken from LDEQ's listing. Louisiana River Watch has not read each document; a listing shows that a document exists, not what it concludes. Routine filings such as monitoring reports, waste manifests, fees and mail are not shown.`, body });
+  return panel({ kicker: "LDEQ document system (EDMS)", title: "Documents LDEQ lists for this facility", sub: `Incident reports, inspections, permits, compliance and enforcement documents that the Louisiana Department of Environmental Quality's Electronic Document Management System lists for ${aiList}, newest first, since ${BASELINE_YEAR}. LDEQ lists this facility's TRI ID (${esc(trifd)}) among the site's identifiers. Dates and types are shown as LDEQ lists them; reference numbers (incident and enforcement numbers) are taken from LDEQ's listing. Louisiana River Watch has not read each document; a listing shows that a document exists, not what it concludes. Routine filings such as monitoring reports, waste manifests, fees and mail are not shown.`, body });
 }
 function dmrPanel(d: { ex: any[]; permits: any[] }) {
   if (!d.permits.length) return "";

@@ -1,12 +1,13 @@
 // Phase 3 loads: U.S. TRI totals by chemical, EPA's List of Lists (reportable quantities), ECHO inspections
 // (Clean Air Act, Clean Water Act, RCRA) and Clean Water Act DMR values above permit limits.
 // These are heavier than the daily loads, so each runs at most once a week unless FORCE=1.
-// Env: TRI_US_YEARS=2020-2024  P3_SINCE=YYYY-MM-DD (default: five years ago)
+// Env: TRI_US_YEARS=2016-2024  P3_SINCE=YYYY-MM-DD (default: BASELINE_DATE, 2016-01-01)
 import { sql } from "bun";
 import { createInflateRaw } from "node:zlib";
 import { createReadStream } from "node:fs";
 import { open, unlink } from "node:fs/promises";
 import { normParish, readXlsx } from "./collector.ts";
+import { BASELINE_YEAR, BASELINE_DATE } from "./baseline.ts";
 
 const env = Bun.env;
 const UA = "LouisianaRiverWatch-collector/1.0";
@@ -21,7 +22,7 @@ export function anyDate(v: any): string | null { // "03/03/2004", "05-04-2004", 
   m = /^(\d{1,2})-([A-Z]{3})-(\d{2,4})$/i.exec(s); if (m) { const y = m[3].length === 2 ? (Number(m[3]) > 70 ? "19" : "20") + m[3] : m[3]; return `${y}-${MON[m[2].toUpperCase()]}-${m[1].padStart(2, "0")}`; }
   m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s); return m ? m[0] : null;
 }
-export const since = () => env.P3_SINCE || (() => { const d = new Date(); d.setUTCFullYear(d.getUTCFullYear() - 5); return d.toISOString().slice(0, 10); })();
+export const since = () => env.P3_SINCE || BASELINE_DATE;
 
 // ---------- schema ----------
 export async function ensurePhase3Schema() {
@@ -122,7 +123,7 @@ async function* httpChunks(url: string): AsyncGenerator<Uint8Array> {
 // ---------- U.S. TRI totals ----------
 // EPA's national TRI Basic Data File, summed by chemical and year (no facility detail is stored).
 export async function collectTriUs() {
-  const [a, b] = (env.TRI_US_YEARS || `${new Date().getUTCFullYear() - 6}-${new Date().getUTCFullYear() - 1}`).split("-").map(Number);
+  const [a, b] = (env.TRI_US_YEARS || `${BASELINE_YEAR}-${new Date().getUTCFullYear() - 1}`).split("-").map(Number);
   const done: string[] = [];
   for (let y = a; y <= b; y++) {
     const url = `https://data.epa.gov/efservice/downloads/tri/mv_tri_basic_download/${y}_US/csv`;
