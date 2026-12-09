@@ -79,7 +79,10 @@ async function route(req: Request): Promise<Response> {
   }
 
   if (path === "/") {
-    if (u.search) return Response.redirect(BASE + "/records" + u.search, 301); // old feed links (absolute https URL, one hop)
+    // Old feed links used filter params on "/": send those to /records. Anything else (fbclid, utm_*, etc. added by
+    // Facebook, Reddit and other sharers) is ignored so a shared home page link lands on the home page.
+    const FEED_PARAMS = ["source", "parish", "year", "q", "water", "notable", "page"];
+    if (FEED_PARAMS.some(k => u.searchParams.has(k))) return Response.redirect(BASE + "/records" + u.search, 301); // absolute https URL, one hop
     return html(await bp.home());
   }
   if (path === "/records") {
