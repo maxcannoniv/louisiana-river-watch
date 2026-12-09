@@ -33,6 +33,8 @@ function readFilters(u: URL, parishes: string[]): db.Filters {
   return { source, parish: parishes.includes(ps) ? ps : undefined, year, q: g("q").slice(0, 80) || undefined, water: g("water").slice(0, 120) || undefined, notable: g("notable") === "1", page };
 }
 
+// Link-preview fetchers (they build share cards, not search results) may read every page and the preview image.
+const PREVIEW_BOTS = "User-agent: facebookexternalhit\nUser-agent: Facebot\nUser-agent: Twitterbot\nUser-agent: LinkedInBot\nAllow: /\n\n";
 // x-robots-tag is added per response in fetch() below, from the request path.
 const headers = (type = "text/html; charset=utf-8", extra: Record<string, string> = {}) => ({
   "content-type": type, "cache-control": "public, max-age=300", "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin", ...extra,
@@ -54,11 +56,12 @@ async function route(req: Request): Promise<Response> {
   if (host.startsWith("www.") && path !== "/healthz") return Response.redirect(BASE + u.pathname + u.search, 301); // one canonical host
   if (path === "/healthz") { await sql`SELECT 1`; return new Response("ok"); }
   if (INDEXNOW_KEY && path === `/${INDEXNOW_KEY}.txt`) return new Response(INDEXNOW_KEY, { headers: headers("text/plain") });
+  if (path === "/og-home.png") return new Response(Bun.file(new URL("../../public/og-home.png", import.meta.url)), { headers: headers("image/png", { "cache-control": "public, max-age=86400" }) });
   if (path === "/robots.txt") {
     const body = INDEXING ? `User-agent: *\nAllow: /\nSitemap: ${BASE}/sitemap.xml\n`
       : INDEX_TOPICS ? `User-agent: *\n${TOPIC_PATHS.map(p => `Allow: ${p}$`).join("\n")}\nAllow: /records/tri/1324222834780\nAllow: /sitemap.xml$\nDisallow: /\nSitemap: ${BASE}/sitemap.xml\n`
       : "User-agent: *\nDisallow: /\n";
-    return new Response(body, { headers: headers("text/plain") });
+    return new Response(PREVIEW_BOTS + body, { headers: headers("text/plain") });
   }
   if (path === "/sitemap.xml" && INDEX_TOPICS && !INDEXING) {
     const [r] = await sql`SELECT doc_ctrl_num, facility_name FROM tri_releases WHERE doc_ctrl_num='1324222834780'`;
