@@ -7,6 +7,7 @@ import { columns, spark, meter, type Pt } from "./charts.ts";
 import { riverMap, type MapPt } from "./map.ts";
 import { recordPath as recPath } from "./render.ts";
 import { term, whatIs } from "./explain.ts";
+import { dowFeature, FEATURE_CSS } from "./topics.ts";
 import { esc, softCase, PARISH_LABEL, slugify, fmtDate, fmtNum, fmtMoney, isoDate } from "./format.ts";
 
 // Short display name for long TRI chemical names, e.g. "Nitrate compounds (water dissociable; ...)" -> "Nitrate compounds". Full name stays on the record page.
@@ -221,7 +222,8 @@ export async function home() {
       note: "Orders, consent agreements and penalty actions by EPA and LDEQ, as listed in ECHO. A listing is an agency action, not a court finding.",
       extra: ePen.filter(p => !p.note && p.v !== null).at(-1) ? `<p class="note">Penalties listed, ${ePen.filter(p => !p.note && p.v !== null).at(-1)!.x}: ${fmtMoney(ePen.filter(p => !p.note && p.v !== null).at(-1)!.v)}.</p>` : "" },
   ];
-  const body = `${trio(trioCells)}
+  const body = `<style>${FEATURE_CSS}</style>${dowFeature()}
+  ${trio(trioCells)}
   ${panel({ id: "map", kicker: "Where the records are", title: "Facilities and incident reports along the river", sub: `Open a parish or a dot for its records, or look up what is <a href="/near">near a ZIP code</a>.`, body: await mapFor() })}
   ${panel({ kicker: "Start here", title: "Questions these records can answer", body: QUESTIONS(hiNow) })}
   ${panel({ id: "measures", kicker: "Eleven river parishes", title: "The records in numbers", sub: "The same measures appear on every parish page. Each comes from one government source, named above each group; this site only adds them up.", body: measuresTable(ms) })}

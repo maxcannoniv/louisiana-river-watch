@@ -1,13 +1,14 @@
 // Topic pages: a small number of hand-checked pages that gather the records on one subject.
 // Same editorial rules as every page: each sentence traces to a linked government record, attributed to it.
-// Figures in UC_TRI were checked against EPA Envirofacts on 2026-12-07 (tri_release_qty by document control number).
+// Figures in UC_TRI were checked against EPA Envirofacts on 2026-12-07 (tri_release_qty by document control number);
+// 2016 and 2017 were read the same way on 2026-12-09, when the page moved to the site's 2016 baseline.
 import { esc, softCase, PARISH_LABEL, fmtNum, fmtMoney, fmtDate, isoDate, statuteName } from "./format.ts";
 import { page, recordPath, SITE, fitsTable } from "./render.ts";
 
 const BASE = (Bun.env.SITE_URL || "https://louisianariverwatch.com").replace(/\/$/, "");
 export const DOW_PATH = "/dow-hahnville-1-4-dioxane";
 export const REGION_PATH = "/1-4-dioxane-louisiana-river-parishes";
-const UPDATED = "2026-12-08";
+const PUBLISHED = "2026-12-08", UPDATED = "2026-12-09";
 
 const UC = {
   name: "Union Carbide Corp. St. Charles Operations (Taft/Star)",
@@ -15,6 +16,8 @@ const UC = {
 };
 type TriYear = { year: number; fugitive: number | null; stack: number | null; water: number | null; doc: string | null };
 const UC_TRI: TriYear[] = [
+  { year: 2016, fugitive: 191, stack: 7073, water: 1995, doc: "1316215011723" },
+  { year: 2017, fugitive: 266, stack: 835, water: 1877, doc: "1317217701566" },
   { year: 2018, fugitive: 179, stack: 1529, water: 1826, doc: "1318218533697" },
   { year: 2019, fugitive: 103, stack: 1616, water: 1073, doc: "1319218341321" },
   { year: 2020, fugitive: 106, stack: 1220, water: 1107, doc: "1320219123181" },
@@ -42,73 +45,99 @@ const TIMELINE: { date: string; what: string; src: string }[] = [
   { date: "2026-01-15", what: `LDEQ's document system lists a Compliance Order and Notice of Potential Penalty, AE-CN-25-00329, to the facility with this date. ECHO lists it as a state Clean Air Act administrative order and lists no penalty amount ($0). A notice of potential penalty is a proposed step, not a final penalty.`, src: `${link(edms("15056691"), "LDEQ EDMS document 15056691 (49 pages)")}; ${link(ECHO_DFR, "EPA ECHO facility report")}` },
 ];
 
-// ---------- chart (inline SVG, no script) ----------
-// Small multiples (Tufte, Envisioning Information ch. 4): air and water side by side, drawn to the same scale so the
-// panels compare directly, every bar labeled with its value, no legend, gridlines or value axis. Labels state values only.
-function panelSvg(label: string, v: (t: TriYear) => number | null, max: number): string {
-  const W = 360, H = 220, X = 4, T = 34, B = 26;
-  const ih = H - T - B, slot = (W - X * 2) / UC_TRI.length, bw = Math.min(22, slot * 0.5);
-  const y = (n: number) => T + ih * (1 - n / max);
-  const bars = UC_TRI.map((t, i) => {
-    const cx = X + slot * i + slot / 2, n = v(t);
-    const lab = `<text x="${cx}" y="${H - B + 17}" text-anchor="middle" class="ax">${t.year}</text>`;
-    if (n === null) return lab + `<text x="${cx}" y="${y(0) - 6}" text-anchor="middle" class="na">no form</text>`;
-    const h = Math.max(1, y(0) - y(n));
-    return `<g><title>${t.year}: ${label} ${fmtNum(n)} pounds (company-reported, EPA TRI)</title><rect x="${(cx - bw / 2).toFixed(1)}" y="${(y(0) - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" class="b"/></g>`
-      + `<text x="${cx}" y="${y(n) - 6}" text-anchor="middle" class="dl">${fmtNum(n)}</text>` + lab;
-  }).join("");
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="1,4-dioxane releases to ${label} by year, pounds: ${UC_TRI.map(t => `${t.year} ${v(t) === null ? "no form" : fmtNum(v(t))}`).join(", ")}"><text x="${X}" y="14" class="pt">${label === "air" ? "To air (fugitive + stack)" : "To water (Mississippi River)"}</text><line x1="${X}" x2="${W - X}" y1="${y(0)}" y2="${y(0)}" class="base"/>${bars}</svg>`;
+// ---------- charts: dashboard tiles, same style as "The records in numbers" ----------
+// Small multiples (Tufte, Envisioning Information ch. 4): total, air and water side by side, all three drawn to ONE
+// scale so the tiles compare directly. Every bar is labeled with its value and year; the latest year is in ink, earlier
+// years gray. No legend, gridlines or value axis. Labels state values and years only.
+const FIRST = UC_TRI[0].year, LAST = UC_TRI.at(-1)!.year;
+const NOFORM = UC_TRI.filter(t => !t.doc).map(t => t.year);
+const k = (n: number) => (n >= 1e5 ? `${Math.round(n / 1e3)}k` : n >= 1e3 ? `${(n / 1e3).toFixed(1).replace(/\.0$/, "")}k` : String(Math.round(n)));
+const SERIES: { id: string; label: string; plain: string; v: (t: TriYear) => number | null }[] = [
+  { id: "total", label: "Total released, air and water", plain: "Fugitive air, stack air and water combined", v: total },
+  { id: "air", label: "Released to air", plain: "Fugitive plus stack air releases", v: air },
+  { id: "water", label: "Released to water", plain: "The TRI forms name the Mississippi River", v: t => t.water },
+];
+const SHARED_MAX = Math.max(...UC_TRI.map(t => total(t) ?? 0));
+function tileSvg(s: (typeof SERIES)[number], max: number, big = false): string {
+  const n = UC_TRI.length, W = big ? 420 : 280, H = big ? 160 : 140, top = 16, bot = 18, gap = big ? 10 : 6;
+  const bw = (W - gap * (n - 1)) / n, yb = H - bot;
+  const bars = UC_TRI.map((t, i) => { const x = i * (bw + gap), cx = x + bw / 2, v = s.v(t), last = i === n - 1;
+    const h = v && v > 0 ? Math.max(1.5, (v / max) * (yb - top)) : 0, cls = last ? "lt" : "";
+    const tip = `${t.year}: ${v === null ? "no 1,4-dioxane form in EPA Envirofacts" : `${fmtNum(v)} lb ${s.id === "total" ? "total" : s.id === "air" ? "to air" : "to water"}, company-reported`}`;
+    return `<g class="hit" tabindex="0" data-tip="${esc(tip)}"><rect x="${(x - gap / 2).toFixed(1)}" y="0" width="${(bw + gap).toFixed(1)}" height="${H}" fill="transparent"/>`
+      + (h ? `<rect class="b ${cls}" x="${x.toFixed(1)}" y="${(yb - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}"/>` : "")
+      + `<text class="v ${cls}" x="${cx.toFixed(1)}" y="${(yb - h - 4).toFixed(1)}">${v === null ? "–" : k(v)}</text>`
+      + `<text class="y" x="${cx.toFixed(1)}" y="${H - 4}">${big || i === 0 || last || n <= 7 ? t.year : `’${String(t.year).slice(2)}`}</text></g>`; }).join("");
+  return `<svg class="tb${big ? " tbig" : ""}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(s.label)}, 1,4-dioxane, pounds per year: ${esc(UC_TRI.map(t => `${t.year} ${s.v(t) === null ? "no form" : fmtNum(s.v(t))}`).join(", "))}"><line class="base" x1="0" x2="${W}" y1="${yb}" y2="${yb}"/>${bars}</svg>`;
 }
+const prevWithForm = (y: number) => [...UC_TRI].reverse().find(t => t.year < y && t.doc);
+function tile(s: (typeof SERIES)[number]): string {
+  const a = UC_TRI.at(-1)!, b = prevWithForm(a.year)!;
+  return `<div class="tile"><div class="tl">${esc(s.label)}</div><div class="big">${fmtNum(s.v(a))} lb</div>
+    <div class="yr">in ${a.year} · ${b.year}: ${fmtNum(s.v(b))} lb</div>${tileSvg(s, SHARED_MAX)}<div class="pl">${esc(s.plain)}</div></div>`;
+}
+const SRC_LINE = (where: string) => `EPA Toxics Release Inventory, the company's 1,4-dioxane forms for ${FIRST}–${LAST} (${where}), read from EPA Envirofacts. Air plus water totals added by Louisiana River Watch.`;
 function chart(): string {
-  const max = Math.max(...UC_TRI.flatMap(t => [air(t) ?? 0, t.water ?? 0]));
-  return `<figure class="chart"><figcaption><strong>1,4-dioxane releases reported by the Union Carbide St. Charles plant, pounds per year</strong><br><span class="note">Reported by the company to the EPA Toxics Release Inventory. Both panels use the same scale; the source forms are listed in the table below. Air is fugitive plus stack releases. The TRI forms name the Mississippi River as the receiving water.</span></figcaption>
-  <div class="sm">${panelSvg("air", air, max)}${panelSvg("water", t => t.water, max)}</div></figure>`;
+  return `<figure class="dowfig"><figcaption><strong>1,4-dioxane releases reported by the Union Carbide St. Charles plant, pounds per year, ${FIRST}–${LAST}</strong></figcaption>
+  <div class="dash"><div class="tiles">${SERIES.map(tile).join("")}</div></div>
+  <p class="how">How to read this: each bar is one year, labeled with the pounds the company reported for that year (k = thousand). The large number is ${LAST}, next to ${prevWithForm(LAST)!.year}, the most recent earlier year with a form. All three charts use the same scale, so bars compare across them. Bars start at zero; the darkest bar is the latest year.${NOFORM.length ? ` A dash means no 1,4-dioxane form from this facility was found in EPA Envirofacts for that year (${NOFORM.join(", ")}).` : ""} Hover or tap a bar for its exact value.</p>
+  <p class="src">Source: ${SRC_LINE("listed in the table below")}</p></figure>`;
 }
-export const TOPIC_CSS = `.chart{margin:18px 0 10px}.chart figcaption{max-width:42em}.sm{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:12px}.sm svg{width:100%;height:auto;display:block;overflow:visible}
-.chart .b{fill:var(--data)}.chart .base{stroke:#8a877d;stroke-width:1}.chart .ax,.chart .na{font:11px var(--sans);fill:var(--muted)}.chart .dl{font:11px var(--sans);fill:var(--ink);font-variant-numeric:tabular-nums}.chart .pt{font:italic 15px var(--serif);fill:var(--ink)}
-.chart .src{font:12px/1.5 var(--sans);color:var(--muted);margin:8px 0 0}
-.stats{display:flex;flex-wrap:wrap;gap:14px 40px;margin:18px 0;padding-top:12px;border-top:1px solid var(--rule)}.stat b{display:block;font-weight:400;font-size:1.6rem;line-height:1.2}.stat span{font:.8rem/1.4 var(--sans);color:var(--muted);display:block;max-width:15em}
+// Home page feature: the total chart, larger, with the key reported figures and a link to the full records page.
+export function dowFeature(): string {
+  const a = UC_TRI.at(-1)!, b = prevWithForm(a.year)!;
+  return `<section class="panel feature" id="dow"><div class="kicker">Records page · Updated ${fmtDate(UPDATED)}</div>
+  <h2><a href="${DOW_PATH}">Union Carbide (Dow) plant in Hahnville: 1,4-dioxane releases in the government records</a></h2>
+  <div class="ft"><div><p>Union Carbide reported to the EPA that its St. Charles Operations plant in Hahnville released <strong>${fmtNum(total(a))} pounds of 1,4-dioxane in ${a.year}</strong>, including ${fmtNum(a.water)} pounds to water. It reported ${fmtNum(total(b))} pounds for ${b.year}. These are the company's own figures, filed with the Toxics Release Inventory and compiled by EPA.</p>
+  <p class="note">The page lists each TRI form, a timeline of state and federal records, and the enforcement actions EPA lists for the facility, with links to every source.</p>
+  <div class="cta"><a class="more" href="${DOW_PATH}">Read the records →</a><a class="more" href="${REGION_PATH}">All river-parish 1,4-dioxane reports →</a></div></div>
+  <figure class="dowfig"><figcaption class="note">Reported 1,4-dioxane releases, air and water, pounds per year</figcaption>${tileSvg(SERIES[0], SHARED_MAX, true)}
+  <p class="src">Source: ${SRC_LINE(`each listed on the <a href="${DOW_PATH}">records page</a>`)}${NOFORM.length ? ` A dash means no form for that year (${NOFORM.join(", ")}).` : ""}</p></figure></div></section>`;
+}
+export const FEATURE_CSS = `.feature .ft{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:20px 40px;align-items:start}.feature h2 a{color:inherit;text-decoration:none}.feature h2 a:hover{text-decoration:underline}
+.dowfig{margin:0}.dowfig .src{font:12px/1.5 var(--sans);color:var(--muted);margin:8px 0 0}svg.tb.tbig{max-width:460px}.tbig .v,.tbig .y{font-size:12px}
+.tb .hit:hover .b,.tb .hit:focus .b{fill:var(--ink)}.tb .hit:focus{outline:none}
+@media (max-width:860px){.feature .ft{grid-template-columns:minmax(0,1fr)}}`;
+export const TOPIC_CSS = `
+.dowfig figcaption{max-width:42em;margin:18px 0 4px}.stats{display:flex;flex-wrap:wrap;gap:14px 40px;margin:18px 0;padding-top:12px;border-top:1px solid var(--rule)}.stat b{display:block;font-weight:400;font-size:1.6rem;line-height:1.2}.stat span{font:.8rem/1.4 var(--sans);color:var(--muted);display:block;max-width:15em}
 ol.tl{list-style:none;padding:0;margin:8px 0;max-width:46em}ol.tl li{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:0 20px;padding:9px 0;border-top:1px solid var(--line)}ol.tl li:first-child{border-top:0}
 ol.tl time{font:.85rem/1.9 var(--sans);color:var(--muted);grid-row:span 2}ol.tl .note{grid-column:2}
 details{border-bottom:1px solid var(--line);padding:8px 0;max-width:42em}summary{cursor:pointer;font-style:italic}details p{margin:.4em 0}
-@media (max-width:600px){.sm{grid-template-columns:1fr;gap:18px}.chart .ax,.chart .na,.chart .dl{font-size:12px}ol.tl li{grid-template-columns:1fr}ol.tl time{grid-row:auto;line-height:1.5}ol.tl .note{grid-column:1}}`;
+@media (max-width:600px){ol.tl li{grid-template-columns:1fr}ol.tl time{grid-row:auto;line-height:1.5}ol.tl .note{grid-column:1}}`;
 
 // ---------- Dow / Union Carbide page ----------
 export function dowPage(actions: any[], rec?: { r: any; fits: any } | null): string {
   const t24 = UC_TRI.find(t => t.year === 2024)!, t22 = UC_TRI.find(t => t.year === 2022)!;
+  const early = UC_TRI.filter(t => t.doc && t.year < 2024);
   const tot24 = total(t24)!, tot22 = total(t22)!, ratio = (tot24 / tot22).toFixed(1);
   const title = "Union Carbide (Dow) Hahnville plant 1,4-dioxane releases: the government records";
   const desc = `Union Carbide, whose parent company TRI lists as Dow Inc., reported to EPA that its St. Charles Operations plant in Hahnville, Louisiana released ${fmtNum(tot24)} pounds of 1,4-dioxane in 2024, including ${fmtNum(t24.water)} pounds to water. Records, dates and source links.`;
   const triRows = UC_TRI.map(t => t.doc
     ? `<tr><td>${t.year}</td><td class="n">${fmtNum(t.fugitive)}</td><td class="n">${fmtNum(t.stack)}</td><td class="n">${fmtNum(t.water)}</td><td class="n"><strong>${fmtNum(total(t))}</strong></td><td>${link(envForm(t.doc), t.doc)}</td></tr>`
-    : `<tr><td>${t.year}</td><td colspan="5" class="note">No 1,4-dioxane form for this facility found in EPA Envirofacts (searched 2026-12-07 by TRI facility ID ${UC.trifd})</td></tr>`).join("");
+    : `<tr><td>${t.year}</td><td colspan="5" class="note">No 1,4-dioxane form for this facility found in EPA Envirofacts (searched 2026-12-09 by TRI facility ID ${UC.trifd})</td></tr>`).join("");
   const actRows = actions.length ? actions.map((a: any) => `<tr><td>${esc(fmtDate(a.action_date))}</td><td><a href="${esc(recordPath("echo", a.id, [softCase(a.name), a.action_type, isoDate(a.action_date)]))}">${esc(a.action_type || (a.kind === "formal" ? "Formal action" : "Notice"))}</a></td><td>${esc(statuteName(a.statute))}</td><td>${esc(a.lead_agency || "")}</td><td class="n">${a.kind === "formal" ? (Number(a.penalty) > 0 ? fmtMoney(a.penalty) : "none listed") : "–"}</td></tr>`).join("")
     : `<tr><td colspan="5" class="note">Enforcement records are loading. See the ${link(ECHO_DFR, "EPA ECHO facility report")}.</td></tr>`;
   const faq: [string, string][] = [
     ["Which plant is this?", `Union Carbide Corporation's St. Charles Operations, listed in TRI as "St Charles Operations (Taft/Star) Union Carbide Corp," in Hahnville, St. Charles Parish, Louisiana. EPA's TRI lists Dow Inc. as the parent company. EPA identifiers: TRI facility ID ${UC.trifd}, FRS ID ${UC.frs}. LDEQ Agency Interest number ${UC.ldeqAi}.`],
     ["How much 1,4-dioxane did the plant report releasing in 2024?", `${fmtNum(tot24)} pounds, according to the company's 2024 TRI form: ${fmtNum(t24.fugitive)} pounds of fugitive air releases, ${fmtNum(t24.stack)} pounds of stack air releases and ${fmtNum(t24.water)} pounds to water. That is about ${fmtNum(tot24 / 2000, 1)} tons. The form lists the basis of estimate as "other" for all three figures.`],
-    ["How does 2024 compare with earlier years?", `The company's 2024 total (${fmtNum(tot24)} pounds) is ${ratio} times its 2022 total (${fmtNum(tot22)} pounds), the most recent earlier year with a form in Envirofacts. Water releases were ${fmtNum(t24.water)} pounds in 2024 and between ${fmtNum(846)} and ${fmtNum(1826)} pounds a year in 2018 through 2022. Method: totals from the TRI forms listed in the table on this page.`],
+    ["How does 2024 compare with earlier years?", `The company's 2024 total (${fmtNum(tot24)} pounds) is ${ratio} times its 2022 total (${fmtNum(tot22)} pounds), the most recent earlier year with a form in Envirofacts. Water releases were ${fmtNum(t24.water)} pounds in 2024 and between ${fmtNum(Math.min(...early.map(t => t.water!)))} and ${fmtNum(Math.max(...early.map(t => t.water!)))} pounds a year in ${FIRST} through ${early.at(-1)!.year}. Method: totals from the TRI forms listed in the table on this page.`],
     ["How does 2024 compare with the facility's full TRI history?", `EPA Envirofacts has a 1,4-dioxane TRI form from this facility for every year from 1989 through 2024 except 2023. The 2024 total (${fmtNum(tot24)} pounds) is the largest it has reported since 1993, when it reported 346,603 pounds (152,816 to air and 193,787 to water). Method: air plus water release quantities on each active 1,4-dioxane form for TRI facility ${UC.trifd} in EPA Envirofacts, read 2026-12-08. No form was found for 2023.`],
     ["How does EPA classify 1,4-dioxane?", `EPA's Integrated Risk Information System classifies it as "likely to be carcinogenic to humans" (${link(IRIS, "EPA IRIS")}). This classification is about the chemical in general. It does not describe exposure or health effects from the releases on this page.`],
     ["Where do the numbers come from?", `The release figures are from the Toxics Release Inventory, where facilities submit their own release figures to EPA each year and EPA compiles them. They are not measurements by EPA or LDEQ. The 2024 form lists the basis of estimate as "other". Enforcement records are from EPA's ECHO database and LDEQ's Electronic Document Management System (EDMS).`],
     ["Is 2025 data available?", `Not yet. EPA publishes each year's TRI data the following year. This page will add the 2025 form when EPA releases it.`],
   ];
   const faqLd = { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: faq.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a.replace(/<[^>]+>/g, "") } })) };
-  const artLd = { "@context": "https://schema.org", "@type": "Article", headline: title, description: desc, datePublished: UPDATED, dateModified: UPDATED, url: BASE + DOW_PATH,
+  const artLd = { "@context": "https://schema.org", "@type": "Article", headline: title, description: desc, datePublished: PUBLISHED, dateModified: UPDATED, url: BASE + DOW_PATH,
     author: { "@type": "Organization", name: SITE, url: BASE }, publisher: { "@type": "Organization", name: SITE, url: BASE },
     about: [{ "@type": "Place", name: "Hahnville, Louisiana" }, { "@type": "Thing", name: "1,4-Dioxane" }, { "@type": "Organization", name: "Union Carbide Corporation" }] };
-  const body = `<style>${TOPIC_CSS}</style>
+  const body = `<style>${TOPIC_CSS}${FEATURE_CSS}</style>
   <p class="note">Records page · Updated ${fmtDate(UPDATED)}</p>
   <h1>Union Carbide (Dow) plant in Hahnville: 1,4-dioxane releases in the government records</h1>
   <p class="lede">Union Carbide Corporation, whose parent company is listed as Dow Inc., reported to the EPA that its St. Charles Operations plant in Hahnville, Louisiana released <strong>${fmtNum(tot24)} pounds of 1,4-dioxane in 2024</strong>: ${fmtNum(air(t24))} pounds to air and ${fmtNum(t24.water)} pounds to water. The plant reported ${fmtNum(tot22)} pounds for 2022. These are the company's own reported figures, filed with the EPA Toxics Release Inventory and compiled by EPA. The 2024 total is the largest this facility has reported for 1,4-dioxane since 1993.</p>
-  <div class="stats"><div class="stat"><b>${fmtNum(tot24)} lb</b><span>1,4-dioxane released in 2024, company-reported</span></div>
-  <div class="stat"><b>${fmtNum(t24.water)} lb</b><span>of that to water in 2024</span></div>
-  <div class="stat"><b>${ratio}×</b><span>2024 total compared with 2022, both company-reported</span></div></div>
-  <p class="note">Source: Union Carbide's 2024 TRI form for 1,4-dioxane, <a href="${esc(envForm("1324222834780"))}" rel="nofollow">form 1324222834780 in EPA Envirofacts</a>; 2022 total from <a href="${esc(envForm("1322220809089"))}" rel="nofollow">form 1322220809089</a>. Every form is listed below the chart.</p>
-  <div class="box"><p>The quantities shown on this page are reported under the applicable government reporting program. They do not establish the concentration of 1,4-dioxane in nearby outdoor air, surface water, groundwater, or drinking water. They also do not establish whether, or to what extent, nearby residents were exposed or experienced health effects. Chemical hazard classifications describe a chemical's potential to cause harm under certain conditions; they are not evidence of exposure or harm at a particular location.</p></div>
   ${chart()}
   <table><thead><tr><th>Year</th><th class="n">Fugitive air (lb)</th><th class="n">Stack air (lb)</th><th class="n">Water (lb)</th><th class="n">Total (lb)</th><th>TRI form</th></tr></thead><tbody>${triRows}</tbody></table>
-  <p class="note">Source: EPA Toxics Release Inventory forms filed by Union Carbide for TRI facility ${UC.trifd}, read from EPA Envirofacts on 2026-12-07. Also on this site: <a href="${esc(recordPath("tri", "1324222834780", ["St Charles Operations (Taft/Star) Union Carbide Corp", "1,4-Dioxane", "2024"]))}">the 2024 TRI record</a>.</p>
+  <p class="note">Source: EPA Toxics Release Inventory forms filed by Union Carbide for TRI facility ${UC.trifd}, read from EPA Envirofacts on 2026-12-07 (2016 and 2017 on 2026-12-09). Also on this site: <a href="${esc(recordPath("tri", "1324222834780", ["St Charles Operations (Taft/Star) Union Carbide Corp", "1,4-Dioxane", "2024"]))}">the 2024 TRI record</a>.</p>
+  <div class="box"><p>The quantities shown on this page are reported under the applicable government reporting program. They do not establish the concentration of 1,4-dioxane in nearby outdoor air, surface water, groundwater, or drinking water. They also do not establish whether, or to what extent, nearby residents were exposed or experienced health effects. Chemical hazard classifications describe a chemical's potential to cause harm under certain conditions; they are not evidence of exposure or harm at a particular location.</p></div>
 
   ${rec ? fitsTable(rec.r, rec.fits) : ""}
   <p>All facilities' reports of this chemical in the river parishes, by year: <a href="/chemicals/1-4-dioxane">1,4-dioxane</a>. For what 1,4-dioxane is and how it is used, see the U.S. Agency for Toxic Substances and Disease Registry's <a href="https://wwwn.cdc.gov/TSP/ToxFAQs/ToxFAQsLanding.aspx" rel="nofollow">ToxFAQs</a>.</p>
