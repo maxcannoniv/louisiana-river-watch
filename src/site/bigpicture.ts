@@ -251,10 +251,9 @@ export async function home() {
   <form class="zip" method="get" action="/near"><label for="hzip">See what's near you: enter a Louisiana ZIP code</label><div><input id="hzip" name="zip" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="70057" autocomplete="postal-code" required><button type="submit">Look up</button></div></form>
   <p class="pq">Or pick a parish: ${parishes.map(p => `<a href="/parishes/${parishSlug(p)}">${esc(PARISH_LABEL(p).replace(" Parish", ""))}</a>`).join(" · ")}</p>`;
   const where = "the eleven river parishes";
-  const body = `<style>${FEATURE_CSS}${BASICS_CSS}</style>
+  const body = `<style>${FEATURE_CSS}${BASICS_CSS}</style>${dowFeature()}
   ${panel({ kicker: "The basics", title: "The most recent full year, in three numbers", body: basics(areaBasics(ms, where, { tri: ["/chemicals", "Which chemicals"], nrc: ["/records?source=nrc", "See the reports"], echo: ["/records?source=echo", "See the actions"] })) + BASICS_HOW })}
   ${panel({ kicker: "Before you read", title: "Four things to know about these records", body: THINGS_TO_KNOW })}
-  ${dowFeature()}
   ${panel({ id: "map", kicker: "Where", title: "Where the facilities are", sub: `Each dot is a plant that files chemical release reports. Click a parish or a dot to see its records.`, body: await mapFor() })}
   ${panel({ kicker: "Latest", title: "Recent larger records", sub: `The newest records above set size limits (for example, penalties of $10,000 or more, or callers saying 100+ gallons reached water). <a href="/about#size">How the limits work</a>.`, body: feedList(notable.rows) + `<div class="cta"><a class="more" href="/records">Every record, newest first →</a></div>` })}
   ${panel({ kicker: "Go deeper", title: "Find what you're looking for", body: GO_DEEPER })}`;
