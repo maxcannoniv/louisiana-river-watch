@@ -73,7 +73,7 @@ async function route(req: Request): Promise<Response> {
   if (path === "/sitemap.xml") {
     if (!INDEXING) return new Response("", { status: 404 });
     const ids = await db.sitemapIds();
-    const urls = ["/", ...TOPIC_PATHS, "/records", "/facilities", "/parishes", "/chemicals", "/glossary", "/near", "/about", "/contact", ...(await chemicalSlugs()), ...(await db.facilityIdsForSitemap()).map((r: any) => bp.facilityPath(r.trifd, r.n)), ...(await db.scopeParishes()).map(p => `/parishes/${parishSlug(p)}`),
+    const urls = ["/", ...TOPIC_PATHS, "/records", "/numbers", "/facilities", "/parishes", "/chemicals", "/glossary", "/near", "/about", "/contact", ...(await chemicalSlugs()), ...(await db.facilityIdsForSitemap()).map((r: any) => bp.facilityPath(r.trifd, r.n)), ...(await db.scopeParishes()).map(p => `/parishes/${parishSlug(p)}`),
       ...ids.map((r: any) => r.kind === "tri" ? recordPath("tri", r.rid, [softCase(r.s), r.a, r.e]) : r.kind === "echo" ? recordPath("echo", r.rid, [softCase(r.s), r.a, r.e]) : recordPath("nrc", r.rid, [r.a, r.s, r.e]))];
     return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.slice(0, 50000).map(x => `<url><loc>${esc(BASE + x)}</loc></url>`).join("")}</urlset>`, { headers: headers("application/xml") });
   }
@@ -91,6 +91,7 @@ async function route(req: Request): Promise<Response> {
     return html(page({ title, path: "/records", description: "Every EPA and National Response Center record on this site for the Louisiana river parishes, newest first, each linked to its source.",
       body: `<h1>All records</h1><p class="lead">Every record on the site, newest first. "Above size thresholds" keeps only reported TRI increases of 1,000+ lb to water or 10,000+ lb to air, listed penalties of $10,000 or more, and NRC reports where the caller said 100+ gallons reached water (<a href="/about#size">how this works</a>). Size is not a measure of harm or of anyone's conduct.</p>${notableToggle(f, "/records")}${form}<section class="panel">${feedList(rows)}${pager(f, total, "/records")}</section>` }));
   }
+  if (path === "/numbers") return html(await bp.numbersPage());
   if (path === "/facilities") return html(await bp.facilities(u));
   if (path === "/chemicals") return html(await chemicalsIndexPage());
   if (path === "/near") return html(await nearPage(u));
@@ -111,7 +112,7 @@ async function route(req: Request): Promise<Response> {
     const base = `/parishes/${m[1]}`;
     const [{ f, rows, total, form }, overview] = await Promise.all([feedFor(u, base, parish), bp.parishOverview(parish)]);
     return html(page({ title: `${PARISH_LABEL(parish)}: environmental records`, path: base, description: `Reported chemical releases, incident reports and enforcement listings for ${PARISH_LABEL(parish)}, Louisiana, by year, from EPA and National Response Center records.`,
-      body: `<div class="crumb"><a href="/parishes">Parishes</a></div><h1>${esc(PARISH_LABEL(parish))}</h1><p class="lead">Reported chemical releases, incident reports and enforcement listings recorded for ${esc(PARISH_LABEL(parish))}.</p>${overview}<section class="panel"><div class="kicker">Records</div><h2>Every record for this parish</h2>${notableToggle(f, base)}${form}${feedList(rows)}${pager(f, total, base)}</section>` }));
+      body: `<div class="crumb"><a href="/parishes">Parishes</a></div><h1>${esc(PARISH_LABEL(parish))}</h1><p class="lead">What plants in ${esc(PARISH_LABEL(parish))} reported releasing, the calls made about possible oil or chemical releases, and the enforcement actions agencies listed, from public government records.</p>${overview}<section class="panel"><div class="kicker">Records</div><h2>Every record for this parish</h2><p class="sub">Newest first. Search or filter, and open any record for a plain summary and a link to the source.</p>${notableToggle(f, base)}${form}${feedList(rows)}${pager(f, total, base)}</section>` }));
   }
 
   m = /^\/records\/(tri|echo|nrc)\/([0-9a-f]+)(?:-[a-z0-9-]*)?$/.exec(path);
