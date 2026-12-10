@@ -33,7 +33,7 @@ Records are stored as the source states them. Labels such as "company-reported" 
 ## Site
 `src/site/server.ts` is the website: a Bun server that reads the collector's Postgres (read-only) and renders plain HTML. Run with `DATABASE_URL=... bun run site`.
 
-- `/` plain-language home for general readers: a ZIP lookup, three numbers in one sentence each, four things to know about the records, the Dow feature, the map and the latest larger records. The full dashboard (every measure by year, largest reported changes) is at `/numbers`.
+- `/` plain-language home for general readers: a ZIP lookup, the Dow 1,4-dioxane feature (kept right under the hero, Max 2026-12-10), three numbers in one sentence each, four things to know about the records, the map and the latest larger records. The full dashboard (every measure by year, largest reported changes) is at `/numbers`.
 - `/records` feed of records across sources, newest first, with filters for source, parish, year, water and a text search.
 - `/records/{tri|echo|nrc}/{id}-{slug}` one page per record: headline, summary built only from the record's fields, key facts, source links, related records, and what the record does not show.
 - `/parishes/{slug}` per-parish yearly counts and that parish's feed. `/about` explains sources and labels.
