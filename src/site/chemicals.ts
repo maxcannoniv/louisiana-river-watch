@@ -14,7 +14,7 @@ const flagsOf = (r: any) => [r.carcinogen ? term("carcinogen-flag", "TRI carcino
 
 export async function chemicalsIndexPage() {
   const rows = await index(); const hi = Math.max(0, ...rows.map((r: any) => Number(r.last_year) || 0));
-  const body = `<h1>Chemicals</h1><p class="lead">Every chemical that facilities in the eleven river parishes reported to EPA's Toxics Release Inventory in the years loaded on this site, in alphabetical order.</p>${whatIs("tri")}
+  const body = `<h1>Chemicals</h1><p class="lead">Every chemical that facilities in the eleven river parishes reported to EPA's Toxics Release Inventory in the years loaded on this site, in alphabetical order. Open a chemical to see what it is, which plants reported it and how much.</p>${whatIs("tri")}
   <table><thead><tr><th>Chemical</th><th class="n">Facilities reporting (all years)</th><th class="n">Air and water, ${hi} (lb)</th><th>Years reported</th><th>TRI flags</th></tr></thead><tbody>
   ${rows.map((r: any) => `<tr><td><a href="${chemicalPath(r.chemical)}">${esc(r.chemical)}</a></td><td class="n">${fmtNum(r.facilities, 0)}</td><td class="n">${r.aw_latest === null ? "–" : fmtNum(r.aw_latest, 0)}</td><td>${r.first_year === r.last_year ? r.first_year : `${r.first_year}–${r.last_year}`}</td><td class="note">${flagsOf(r)}</td></tr>`).join("")}</tbody></table>
   <p class="note">${rows.length} chemicals. Pounds are the facilities' own reported figures, compiled by EPA. A dash means no form in pounds for ${hi}. Flags are fields in EPA's TRI data that describe the chemical's classification, not the effect of any release.</p>`;

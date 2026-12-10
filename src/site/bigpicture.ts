@@ -8,7 +8,7 @@ import { riverMap, type MapPt } from "./map.ts";
 import { recordPath as recPath } from "./render.ts";
 import { term, whatIs } from "./explain.ts";
 import { dowFeature, FEATURE_CSS } from "./topics.ts";
-import { esc, softCase, PARISH_LABEL, slugify, fmtDate, fmtNum, fmtMoney, isoDate } from "./format.ts";
+import { esc, softCase, PARISH_LABEL, parishSlug, slugify, fmtDate, fmtNum, fmtMoney, isoDate } from "./format.ts";
 
 // Short display name for long TRI chemical names, e.g. "Nitrate compounds (water dissociable; ...)" -> "Nitrate compounds". Full name stays on the record page.
 const chemShort = (c: string) => (c.length > 40 ? c.replace(/\s*\(.*\)\s*$/, "") : c);
@@ -141,14 +141,6 @@ function measuresTable(m: { tri: any[]; nrc: any[]; echo: any[]; insp?: any[]; d
   const table = `<table class="mt"><thead><tr><th>Measure</th><th class="n">Latest full year</th><th class="sp">Each year</th><th class="yrs">Years</th><th class="srcc">Source</th></tr></thead><tbody>${body}</tbody></table>`;
   return dashboard(rows, table);
 }
-const QUESTIONS = (y: number) => `<ul class="qs">
-  <li><a href="/parishes">What has been reported in my parish?</a></li>
-  <li><a href="/chemicals">Which chemicals do facilities here report releasing?</a></li>
-  <li><a href="/facilities">Which facilities file chemical release reports?</a></li>
-  <li><a href="/records?source=echo">Which enforcement actions are listed, and for whom?</a></li>
-  <li><a href="/records?source=nrc&amp;year=${y}">What incidents were reported to the NRC in ${y}?</a></li>
-  <li><a href="/glossary">What do the terms in these records mean?</a></li></ul>`;
-
 // Three charts side by side at the top of a page (small multiples of the three record types). Each carries its own
 // latest-year figure, the change from the year before (arithmetic only), its caveat and its source.
 type Cell = { id: string; kicker: string; title: string; pts: Pt[]; unit: string; fmt: (n: number) => string; note: string; src: string; extra?: string };
@@ -196,52 +188,125 @@ function dmrPanel(d: { ex: any[]; permits: any[] }) {
     body: head + table + `<p class="note">Source: EPA ECHO effluent charts for ${d.permits.map(p => `<a href="https://echo.epa.gov/effluent-charts#${esc(p.npdes_id)}" rel="nofollow">${esc(p.npdes_id)}</a>`).join(", ")} (facility-reported DMR values; ECHO compares them with the permit limits). These are not findings by Louisiana River Watch.</p>` });
 }
 
+// ---------- plain-language basics ----------
+// The first thing on the home, parish and facility pages: three numbers, each in one plain sentence a general reader
+// can follow, with a small labeled bar chart of recent years. Facts and attribution only; the caveats sit in the
+// sentence itself, in everyday words. The full measures stay one click away (/numbers and the panels below).
+type Basic = { big: string; text: string; pts: Pt[]; money?: boolean; label: string; more?: [string, string] };
+const lastFull = (pts: Pt[]) => pts.filter(p => p.v !== null && !p.note).at(-1);
+const plural = (n: number, one: string, many: string) => `${fmtNum(n)} ${n === 1 ? one : many}`;
+function basics(items: Basic[]) {
+  return `<section class="basics">${items.map(b => { const recent = b.pts.slice(-6);
+    return `<div class="bx"><div class="big">${b.big}</div><p>${b.text}</p>${recent.length > 1 ? `<div class="bbars">${tileBars(recent, !!b.money, b.label)}</div>` : ""}${b.more ? `<a class="more" href="${esc(b.more[0])}">${esc(b.more[1])} →</a>` : ""}</div>`; }).join("")}</section>`;
+}
+// Builds the three basics from db.measures() rows for an area ("the eleven river parishes" or one parish).
+function areaBasics(ms: { tri: any[]; nrc: any[]; echo: any[] }, where: string, links: { tri: [string, string]; nrc: [string, string]; echo: [string, string] }): Basic[] {
+  const hiNow = new Date().getUTCFullYear();
+  const tlo = Number(ms.tri[0]?.year ?? hiNow - 5), thi = Number(ms.tri.at(-1)?.year ?? tlo);
+  const triPts = airWater(ms.tri, tlo, thi), triFac = yearSeries(ms.tri, "facilities", tlo, thi);
+  const nlo = Math.max(Number(ms.nrc[0]?.year ?? hiNow - 5), tlo + 1);
+  const nrcPts = yearSeries(ms.nrc, "reports", nlo, hiNow, y => (y === hiNow ? partial(ms.nrc.at(-1)?.last) ?? `through ${fmtDate(new Date())}` : undefined), true);
+  const nrcW = yearSeries(ms.nrc, "water", nlo, hiNow, undefined, true);
+  const ePts = yearSeries(ms.echo, "formal", 2022, hiNow, y => (y === hiNow ? partial(ms.echo.at(-1)?.last) ?? `through ${fmtDate(new Date())}` : undefined), true);
+  const ePen = yearSeries(ms.echo, "penalties", 2022, hiNow, undefined, true);
+  const t = lastFull(triPts), f = triFac.find(p => p.x === t?.x)?.v ?? 0;
+  const n = lastFull(nrcPts), nw = nrcW.find(p => p.x === n?.x)?.v ?? 0;
+  const e = lastFull(ePts), pen = ePen.find(p => p.x === e?.x)?.v ?? 0;
+  const out: Basic[] = [];
+  if (t) out.push({ big: `${short(t.v!)} lb`, label: "Pounds reported released to air and water, by year", pts: triPts, more: links.tri,
+    text: `of chemicals were reported released into the <b>air and water</b> in ${t.x} by the ${plural(f, "facility", "facilities")} in ${where} that ${f === 1 ? "files" : "file"} yearly release reports with EPA. These are the ${f === 1 ? "facility's" : "facilities'"} own figures.` });
+  if (n) out.push({ big: plural(n.v!, "report", "reports"), label: "Reports to the National Response Center, by year", pts: nrcPts, more: links.nrc,
+    text: `of a possible <b>oil or chemical release</b> in ${where} ${n.v === 1 ? "was" : "were"} made to the National Response Center in ${n.x}${nw ? `; in ${fmtNum(nw)}, the caller said material reached water` : ""}. These are first reports, published before anyone checks them.` });
+  if (e) out.push({ big: plural(e.v!, "enforcement action", "enforcement actions"), label: "Formal enforcement actions listed in EPA ECHO, by year", pts: ePts, more: links.echo,
+    text: `involving facilities in ${where} ${e.v === 1 ? "was" : "were"} listed by EPA and the state in ${e.x}, with ${pen > 0 ? `${fmtMoney(pen)} in penalties` : "no penalties"} listed. An enforcement action is an agency step, such as an order or agreement; it is not a court ruling.` });
+  return out;
+}
+const BASICS_HOW = `<p class="how">Each small chart shows one bar per year, labeled with its value. A starred, lighter bar is a year still in progress.</p>`;
+const THINGS_TO_KNOW = `<ul class="know">
+  <li><b>Release reports are the facilities' own numbers.</b> Plants in certain industries above set size limits must tell EPA each year how much of hundreds of listed chemicals they released. EPA publishes the reports; it does not measure the releases itself. A pound of one chemical is not the same as a pound of another, and a release figure alone does not show whether anyone was exposed.</li>
+  <li><b>Calls to the National Response Center are first reports.</b> Anyone can call to report a possible oil or chemical release. The reports are published as given, before any follow-up, and some turn out to involve no release at all.</li>
+  <li><b>An enforcement action is an agency step, not a verdict.</b> EPA and the Louisiana Department of Environmental Quality issue orders, agreements and penalties. A listing shows the agency acted; it is not a court finding that a law was broken.</li>
+  <li><b>Being on this site does not mean anyone did anything wrong.</b> We show the records as the government lists them and link each one to its source. <a href="/about#interpret">More on reading these records</a>.</li></ul>`;
+export const BASICS_CSS = `.basics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 40px;padding:22px 0 8px;border-top:1px solid var(--rule)}
+.bx .big{font-size:2rem;line-height:1.15;margin:0 0 6px}.bx p{margin:0 0 12px;color:var(--ink2);font-size:1rem;line-height:1.55}.bx .bbars{margin:0 0 8px}.bx .bbars svg.tb{display:block;height:122px;width:auto;max-width:100%}.bx .more{display:inline-block;margin-top:2px}
+.hero .zip{margin:22px 0 0;font-family:var(--sans)}.hero .zip label{display:block;font-size:.9rem;color:var(--ink2);margin-bottom:6px}.hero .zip div{display:flex;gap:10px}
+.hero .zip input{font:inherit;font-size:1.05rem;padding:8px 10px;border:1px solid #c9c6ba;border-radius:2px;background:#fff;color:var(--ink);width:8.5em}
+.hero .zip button{font:inherit;font-size:1rem;padding:9px 16px;border:1px solid var(--ink);border-radius:2px;background:var(--ink);color:var(--bg);cursor:pointer}.hero .zip button:hover{background:var(--ink2)}
+.hero .pq{font:.9rem/1.7 var(--sans);color:var(--muted);margin:12px 0 0;max-width:46em}.hero .pq a{color:var(--ink2);white-space:nowrap}
+ul.know{list-style:none;padding:0;margin:0;max-width:46em}ul.know li{padding:10px 0;border-top:1px solid var(--line)}ul.know li:first-child{border-top:0;padding-top:0}ul.know b{font-weight:600}
+.godeep{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:0 32px;border-top:1px solid var(--line);list-style:none;padding:0;margin:0;max-width:none}
+.godeep li{padding:11px 0;border-bottom:1px solid var(--line)}.godeep a{text-decoration:none}.godeep a:hover{text-decoration:underline}.godeep span{display:block;font:.82rem/1.45 var(--sans);color:var(--muted)}
+.inshort{font-size:1.1rem;color:var(--ink2);max-width:40em}.inshort p{margin:0 0 .6em}
+details.deep{border-top:1px solid var(--line);padding:14px 0;margin:0 0 18px;max-width:none}details.deep>summary{cursor:pointer;font:1.15rem var(--serif);font-style:italic;list-style-position:outside}details.deep[open]>summary{margin-bottom:12px}
+@media (max-width:860px){.basics{grid-template-columns:minmax(0,1fr)}.bx{padding-bottom:6px;border-bottom:1px solid var(--line)}.bx:last-child{border-bottom:0}}`;
+// A panel whose body starts closed: the detail stays on the page for those who want it.
+const deepPanel = (o: { id?: string; summary: string; sub?: string; body: string }) =>
+  `<details class="deep"${o.id ? ` id="${o.id}"` : ""}><summary>${esc(o.summary)}</summary>${o.sub ? `<p class="sub">${o.sub}</p>` : ""}${o.body}</details>`;
+
 // ---------- home ----------
 export async function home() {
-  const [tri, nrc0, echo, incW, incA, notable, ms] = await Promise.all([db.triTrend(), db.nrcTrend(), db.echoTrend(), db.topIncreases(8, undefined, "water"), db.topIncreases(5, undefined, "air"), db.feed({ notable: true, page: 1, limit: 8 }), db.measures()]);
-  const lo = Number(tri[0]?.year ?? 2020), hi = Number(tri.at(-1)?.year ?? lo), tLast = tri.at(-1);
+  const [ms, notable, parishes] = await Promise.all([db.measures(), db.feed({ notable: true, page: 1, limit: 5 }), db.scopeParishes()]);
+  const hero = `<h1>What's being reported along the Mississippi River in Louisiana?</h1>
+  <p>Plants along the river from Baton Rouge to the Gulf have to report some of the chemicals they release. Government agencies also log calls about possible oil or chemical releases, and the enforcement actions they take. This site gathers those public records in one place, in plain language, with a link to the original for every one.</p>
+  <form class="zip" method="get" action="/near"><label for="hzip">See what's near you: enter a Louisiana ZIP code</label><div><input id="hzip" name="zip" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="70057" autocomplete="postal-code" required><button type="submit">Look up</button></div></form>
+  <p class="pq">Or pick a parish: ${parishes.map(p => `<a href="/parishes/${parishSlug(p)}">${esc(PARISH_LABEL(p).replace(" Parish", ""))}</a>`).join(" · ")}</p>`;
+  const where = "the eleven river parishes";
+  const body = `<style>${FEATURE_CSS}${BASICS_CSS}</style>
+  ${panel({ kicker: "The basics", title: "The most recent full year, in three numbers", body: basics(areaBasics(ms, where, { tri: ["/chemicals", "Which chemicals"], nrc: ["/records?source=nrc", "See the reports"], echo: ["/records?source=echo", "See the actions"] })) + BASICS_HOW })}
+  ${panel({ kicker: "Before you read", title: "Four things to know about these records", body: THINGS_TO_KNOW })}
+  ${dowFeature()}
+  ${panel({ id: "map", kicker: "Where", title: "Where the facilities are", sub: `Each dot is a plant that files chemical release reports. Click a parish or a dot to see its records.`, body: await mapFor() })}
+  ${panel({ kicker: "Latest", title: "Recent larger records", sub: `The newest records above set size limits (for example, penalties of $10,000 or more, or callers saying 100+ gallons reached water). <a href="/about#size">How the limits work</a>.`, body: feedList(notable.rows) + `<div class="cta"><a class="more" href="/records">Every record, newest first →</a></div>` })}
+  ${panel({ kicker: "Go deeper", title: "Find what you're looking for", body: GO_DEEPER })}`;
+  return page({ title: `${SITE}: chemical release, incident and enforcement records on the lower Mississippi`, shortTitle: `${SITE}: river parish environmental records`, path: "/", hero, body,
+    description: "Plain-language summaries of chemical release reports, incident reports and enforcement records from EPA and the National Response Center for the Louisiana river parishes from Baton Rouge to the Gulf." });
+}
+const GO_DEEPER = `<ul class="godeep">
+  <li><a href="/parishes">My parish</a><span>What has been reported in each river parish</span></li>
+  <li><a href="/facilities">Facilities</a><span>Every plant that files chemical release reports, A to Z</span></li>
+  <li><a href="/chemicals">Chemicals</a><span>What each chemical is, and where it was reported</span></li>
+  <li><a href="/numbers">The numbers in detail</a><span>Every measure by year, and the largest reported changes</span></li>
+  <li><a href="/records">All records</a><span>Search and filter every record on the site</span></li>
+  <li><a href="/glossary">What the terms mean</a><span>Plain definitions of words used in these records</span></li></ul>`;
+
+// ---------- the numbers in detail (the former home-page dashboard) ----------
+export async function numbersPage() {
+  const [tri, nrc0, echo, incW, incA, ms] = await Promise.all([db.triTrend(), db.nrcTrend(), db.echoTrend(), db.topIncreases(8, undefined, "water"), db.topIncreases(5, undefined, "air"), db.measures()]);
+  const lo = Number(tri[0]?.year ?? 2020), hi = Number(tri.at(-1)?.year ?? lo);
   const nrc = nrc0.filter((r: any) => Number(r.year) > lo);
   const hiNow = new Date().getUTCFullYear(), nLo = Number(nrc[0]?.year ?? hiNow - 5);
-  const nFull = [...nrc].reverse().find((r: any) => !partial(r.last)) || nrc.at(-1);
-  const eFull = [...echo].reverse().find((r: any) => !partial(r.last)) || echo.at(-1);
   const triPts = airWater(tri, lo, hi);
   const nrcPts = yearSeries(nrc, "reports", nLo, hiNow, y => (y === hiNow ? partial(nrc.at(-1)?.last) : undefined), true);
   const nrcBig = yearSeries(nrc, "notable", nLo, hiNow, y => (y === hiNow ? partial(nrc.at(-1)?.last) : undefined), true);
   const ePts = yearSeries(echo, "formal", 2022, hiNow, y => (y === hiNow ? partial(echo.at(-1)?.last) : undefined), true);
   const ePen = yearSeries(echo, "penalties", 2022, hiNow, y => (y === hiNow ? partial(echo.at(-1)?.last) : undefined), true);
-
-  const hero = `<h1>What the government records show along the lower Mississippi</h1>
-  <p>Chemical release reports, incident reports and enforcement records for the eleven parishes from Baton Rouge to the Gulf, as filed with EPA, LDEQ and the National Response Center. Every record links to its source.</p>`;
+  const lastOf = (pts: Pt[]) => pts.filter(p => !p.note && p.v !== null).at(-1);
   const trioCells: Cell[] = [
     { id: "releases", kicker: "Toxics Release Inventory", title: "Pounds facilities reported releasing to air and water", pts: triPts, unit: "lb", fmt: n => `${short(n)} lb`, src: SRC_TRI,
       note: "Summed across all TRI-listed chemicals from every TRI form in the eleven river parishes. Facilities' own reported figures, compiled by EPA; a total of pounds across different chemicals is not a measure of risk. Year-to-year changes can reflect production, estimation method or reporting." },
     { id: "spills", kicker: "National Response Center", title: "Incident reports made to the NRC", pts: nrcPts, unit: "reports", fmt: n => fmtNum(n), src: SRC_NRC,
       note: "Initial reports of possible oil and chemical incidents, made to the NRC (run by the U.S. Coast Guard). Not verified when published; some describe incidents with no release.",
-      extra: nrcBig.filter(p => !p.note && p.v !== null).at(-1) ? `<p class="note">${nrcBig.filter(p => !p.note && p.v !== null).at(-1)!.x}: in ${fmtNum(nrcBig.filter(p => !p.note && p.v !== null).at(-1)!.v)} reports the caller said 100+ gallons reached water.</p>` : "" },
+      extra: lastOf(nrcBig) ? `<p class="note">${lastOf(nrcBig)!.x}: in ${fmtNum(lastOf(nrcBig)!.v)} reports the caller said 100+ gallons reached water.</p>` : "" },
     { id: "enforcement", kicker: "EPA ECHO", title: "Formal enforcement actions listed", pts: ePts, unit: "actions", fmt: n => fmtNum(n), src: SRC_ECHO,
       note: "Orders, consent agreements and penalty actions by EPA and LDEQ, as listed in ECHO. A listing is an agency action, not a court finding.",
-      extra: ePen.filter(p => !p.note && p.v !== null).at(-1) ? `<p class="note">Penalties listed, ${ePen.filter(p => !p.note && p.v !== null).at(-1)!.x}: ${fmtMoney(ePen.filter(p => !p.note && p.v !== null).at(-1)!.v)}.</p>` : "" },
+      extra: lastOf(ePen) ? `<p class="note">Penalties listed, ${lastOf(ePen)!.x}: ${fmtMoney(lastOf(ePen)!.v)}.</p>` : "" },
   ];
-  const body = `<style>${FEATURE_CSS}</style>${dowFeature()}
+  const body = `<div class="crumb"><a href="/">Home</a></div><h1>The numbers in detail</h1>
+  <p class="lead">Every measure this site tracks for the eleven river parishes, year by year, with its source and method. For a shorter summary, see the <a href="/">home page</a>.</p>
   ${trio(trioCells)}
-  ${panel({ id: "map", kicker: "Where the records are", title: "Facilities and incident reports along the river", sub: `Open a parish or a dot for its records, or look up what is <a href="/near">near a ZIP code</a>.`, body: await mapFor() })}
-  ${panel({ kicker: "Start here", title: "Questions these records can answer", body: QUESTIONS(hiNow) })}
   ${panel({ id: "measures", kicker: "Eleven river parishes", title: "The records in numbers", sub: "The same measures appear on every parish page. Each comes from one government source, named above each group; this site only adds them up.", body: measuresTable(ms) })}
   ${panel({ kicker: `Toxics Release Inventory · ${hi}`, title: "Reported increases in releases to water", sub: `Facility and chemical pairs with the biggest rise in pounds reported released to water from ${hi - 1} to ${hi}, as the facilities reported them to EPA. Changes from year to year can reflect changes in a facility's production, estimation method or reporting, not only in releases. The small chart shows ${lo}–${hi}; a flat gray mark means no form that year.`, body: increaseList(incW, "water", lo) })}
-  ${panel({ kicker: `Toxics Release Inventory · ${hi}`, title: "Reported increases in releases to air", sub: `Same method, for reported fugitive and stack air releases. Changes from year to year can reflect changes in a facility's production, estimation method or reporting, not only in releases.`, body: increaseList(incA, "air", lo) + `<div class="cta"><a class="more" href="/facilities">Facility directory →</a></div>` })}
-  ${panel({ kicker: "Latest", title: "Recent records above size thresholds", sub: `Reported TRI increases of at least 1,000 lb to water or 10,000 lb to air, listed penalties of $10,000 or more, and NRC reports where the caller said 100+ gallons reached water. <a href="/about#size">How the thresholds work</a>.`, body: feedList(notable.rows) + `<div class="cta"><a class="more" href="/records?notable=1">All records above the thresholds →</a><a class="more" href="/records">Every record →</a></div>` })}`;
-  return page({ title: `${SITE}: chemical release, incident and enforcement records on the lower Mississippi`, shortTitle: `${SITE}: river parish environmental records`, path: "/", hero, body,
-    description: "Charts and records of chemical release reports, incident reports and enforcement listings from EPA and the National Response Center for the Louisiana river parishes from Baton Rouge to the Gulf." });
+  ${panel({ kicker: `Toxics Release Inventory · ${hi}`, title: "Reported increases in releases to air", sub: `Same method, for reported fugitive and stack air releases. Changes from year to year can reflect changes in a facility's production, estimation method or reporting, not only in releases.`, body: increaseList(incA, "air", lo) + `<div class="cta"><a class="more" href="/facilities">Facility directory →</a></div>` })}`;
+  return page({ title: "The numbers in detail: river parish environmental records by year", shortTitle: "The numbers in detail", path: "/numbers", body,
+    description: "Year-by-year measures of reported chemical releases, NRC incident reports, enforcement, inspections and water-permit values for the Louisiana river parishes, each with its government source." });
 }
 
 // ---------- companies ----------
 export async function facilities(_u: URL) {
   const list = await db.facilityDirectory();
   const body = `<h1>Facilities</h1>
-  <section class="panel"><h2>Explore reported facility data</h2>
-  <p class="sub">This section provides access to facility-level information reported through public environmental databases. Records can be explored by facility, chemical, reporting year, and reporting category.</p>
-  <p class="sub">Louisiana River Watch does not rank facilities by overall environmental performance or public-health risk. Reported quantities alone do not establish relative toxicity, exposure, environmental impact, regulatory compliance, or health outcomes. Different chemicals and release categories are not directly comparable by mass alone.</p>
-  <p class="sub">Each record should be interpreted using the definitions and limitations of its original reporting program. Consult the linked agency source for authoritative details.</p>
+  <section class="panel"><p class="lead">Every plant in the eleven river parishes that has filed a yearly chemical release report with EPA. Open one to see what it reported, year by year, and any enforcement actions listed for it.</p>
+  <p class="sub">The list is alphabetical on purpose: this site does not rank facilities. Pounds alone do not show how harmful a release was, and different chemicals cannot be fairly compared by weight. Each record links to the agency source for the full details.</p>
   <p class="note">${list.length} facilities in the river parishes that filed EPA Toxics Release Inventory forms in the years loaded on this site, in alphabetical order.</p>
   <table><thead><tr><th>Facility</th><th>Parish</th><th class="n">TRI reporting years</th><th class="n">Forms</th></tr></thead><tbody>
   ${list.map((r: any) => `<tr><td><a href="${esc(facilityPath(r.trifd, r.facility_name))}">${esc(softCase(r.facility_name))}</a>${r.parent_co ? `<div class="note">Parent company listed: ${esc(softCase(r.parent_co))}</div>` : ""}</td><td>${esc(PARISH_LABEL(r.parish).replace(" Parish", ""))}</td><td class="n">${r.first_year === r.last_year ? r.first_year : `${r.first_year}–${r.last_year}`}</td><td class="n">${fmtNum(r.forms)}</td></tr>`).join("")}</tbody></table></section>`;
@@ -266,13 +331,20 @@ export async function facilityPage(trifd: string, reqPath: string, loaded?: Load
     return `<li><span class="n"></span><div class="what"><a class="c" href="${esc(recordPath("tri", last.doc, [softCase(i.facility_name), c.chemical, String(last.year)]))}" title="${esc(c.chemical)}">${esc(chemShort(c.chemical))}</a>
       <div class="f">${last.year}: ${fmtNum(last.air, 0)} to air, ${fmtNum(last.water, 0)} to water${(c.unit || "").toLowerCase().startsWith("gram") ? " (grams)" : ""}</div></div>
       <div class="num"><b>${fmtNum(last.air + last.water, 0)} ${(c.unit || "").toLowerCase().startsWith("gram") ? "g" : "lb"}</b><span>air + water, ${last.year}</span></div><div class="sp">${spark(pts, c.chemical)}</div></li>`; }).join("");
-  const body = `<div class="crumb"><a href="/facilities">Facilities</a> › ${esc(PARISH_LABEL(i.parish))}</div>
-  <h1>${esc(softCase(i.facility_name))}</h1><p class="lead">${esc(softCase(i.city))}, ${esc(PARISH_LABEL(i.parish))}${i.parent_co ? `. Parent company listed in TRI: ${esc(softCase(i.parent_co))}` : ""}.</p>
+  const lastYr = total.filter(p => p.v !== null).at(-1), nChem = chems.filter(c => !(c.unit || "").toLowerCase().startsWith("gram") && Number((c.hist as any[]).at(-1)?.year) === Number(lastYr?.x)).length;
+  const notices = echo.length - formal.length;
+  const inShort = `<div class="inshort"><div class="kicker">In short</div>
+    <p>${esc(softCase(i.facility_name))} is a facility in ${esc(softCase(i.city))}, ${esc(PARISH_LABEL(i.parish))}, that files yearly chemical release reports with EPA.${i.parent_co ? ` The parent company named in those reports is ${esc(softCase(i.parent_co))}.` : ""}</p>
+    ${lastYr ? `<p>For ${lastYr.x}, the facility reported releasing <b>${lb(lastYr.v)}</b> of ${plural(nChem, "chemical", "chemicals")} into the air and water. These are its own figures; EPA publishes them but does not measure them.</p>` : ""}
+    ${i.frs_id ? `<p>${echo.length ? `EPA's enforcement database lists <b>${plural(formal.length, "formal enforcement action", "formal enforcement actions")}</b>${formal.length ? ` (${pen > 0 ? `${fmtMoney(pen)} in penalties` : "no penalties"} listed)` : ""} and ${plural(notices, "notice", "notices")} for this facility in the years loaded here.` : `EPA's enforcement database lists no enforcement actions for this facility in the years loaded here.`} An enforcement listing is an agency step, not a court ruling.</p>` : ""}
+    <p class="note">Below: the yearly chart, each chemical it reported, and every listing, each linked to its source.</p></div>`;
+  const body = `<style>${BASICS_CSS}</style><div class="crumb"><a href="/facilities">Facilities</a> › ${esc(PARISH_LABEL(i.parish))}</div>
+  <h1>${esc(softCase(i.facility_name))}</h1>${inShort}
   ${chartPanel({ kicker: "Toxics Release Inventory", title: "Reported releases to air and water, by year", sub: "All chemicals reported in pounds, summed (chemicals reported in grams are not included). A dash means no TRI forms that year. These are the facility's own reported figures, compiled by EPA; changes can reflect production, estimation method or reporting.", pts: total, unit: "lb", side: [...compare(total, n => lb(n), "Reported"), { k: "Enforcement listings in ECHO", v: `${formal.length} formal`, d: `${echo.length - formal.length} notice${echo.length - formal.length === 1 ? "" : "s"} · ${fmtMoney(pen)} in penalties listed` }] })}
-  ${panel({ id: "measures", kicker: "This facility", title: "The records in numbers", sub: `The same measures as on the <a href="/#measures">overview</a>, for this facility's TRI forms${i.frs_id ? " and its ECHO listings (FRS ID " + esc(i.frs_id) + ")" : ""}.`, body: measuresTable({ tri: fm.tri, nrc: [], echo: fm.echo, insp: fm.insp, dmr: fm.dmr }, { facility: true, hasEcho: !!i.frs_id, hasDmr: fm.hasDmr }) })}
   ${panel({ kicker: "By chemical", title: "Chemicals this facility reported", sub: `Largest first, by air and water releases over ${lo}–${hi}. The small chart shows each year; a flat gray mark means no form that year.`, body: `<ol class="rlist">${chemRows}</ol>${chems.length > 12 ? `<details class="tv"><summary>All ${chems.length} chemicals</summary><ul>${chems.slice(12).map(c => { const l = (c.hist as any[]).at(-1); return `<li><a href="${esc(recordPath("tri", l.doc, [softCase(i.facility_name), c.chemical, String(l.year)]))}">${esc(c.chemical)}</a></li>`; }).join("")}</ul></details>` : ""}` })}
   ${panel({ kicker: "EPA ECHO", title: "Enforcement listings in EPA ECHO", sub: `ECHO lists dates, laws, agencies and penalties, not the documents themselves. A listing records an agency action; it is not by itself a finding that a law was violated.${i.frs_id ? ` <a href="https://echo.epa.gov/detailed-facility-report?fid=${esc(i.frs_id)}" rel="nofollow">Open the ECHO facility report</a>.` : ""}`,
     body: echo.length ? `<table><thead><tr><th>Date</th><th>Action (as listed)</th><th>Law</th><th>Agency</th><th class="n">Penalty</th></tr></thead><tbody>${echo.map(a => `<tr><td>${fmtDate(a.action_date)}</td><td><a href="${esc(recordPath("echo", a.id, [softCase(a.name), a.action_type, isoDate(a.action_date)]))}">${esc(softCase(a.action_type) || (a.kind === "formal" ? "Formal action" : "Notice"))}</a></td><td>${esc(a.statute || "")}</td><td>${esc(a.lead_agency || "")}</td><td class="n">${a.kind === "formal" ? (Number(a.penalty) > 0 ? fmtMoney(a.penalty) : "none listed") : ""}</td></tr>`).join("")}</tbody></table>` : `<p>No ECHO enforcement records are linked to this facility's TRI ID on this site.</p>` })}
+  ${deepPanel({ id: "measures", summary: "All the numbers for this facility, year by year", sub: `The same measures as on <a href="/numbers#measures">the numbers in detail</a>, for this facility's TRI forms${i.frs_id ? " and its ECHO listings (FRS ID " + esc(i.frs_id) + ")" : ""}.`, body: measuresTable({ tri: fm.tri, nrc: [], echo: fm.echo, insp: fm.insp, dmr: fm.dmr }, { facility: true, hasEcho: !!i.frs_id, hasDmr: fm.hasDmr }) })}
   ${i.frs_id ? inspPanel(insp as any[], i.frs_id) + dmrPanel(dmr as any) : ""}${ldeqPanel(ldeq as any, trifd)}
   <section class="panel">${TRI_CONTEXT}<p class="note">Sources: EPA Toxics Release Inventory Basic Data Files for Louisiana (reporting years ${lo}–${hi})${loaded?.tri ? `, last loaded on this site ${fmtDate(loaded.tri)}` : ""}; EPA ECHO${loaded?.echo ? `, last loaded ${fmtDate(loaded.echo)}` : ""}. <a href="/about#interpret">How to interpret this information</a>.</p></section>`;
   return { html: page({ title: `${softCase(i.facility_name)}: reported releases and enforcement`, shortTitle: clip(softCase(i.facility_name), 30) + ": releases and enforcement", path, body, description: `Chemical releases ${softCase(i.facility_name)} reported to EPA by year and chemical, and its enforcement listings, from government sources.` }) };
@@ -280,21 +352,14 @@ export async function facilityPage(trifd: string, reqPath: string, loaded?: Load
 
 // ---------- parish ----------
 export async function parishOverview(parish: string) {
-  const [tri, nrc0, echo, inc, top, ms] = await Promise.all([db.triTrend(parish), db.nrcTrend(parish), db.echoTrend(parish), db.topIncreases(5, parish, "water"), db.facilityDirectory(parish), db.measures(parish)]);
-  const hiNow = new Date().getUTCFullYear(), lo = Number(tri[0]?.year ?? 2020), hi = Number(tri.at(-1)?.year ?? lo);
-  const nrc = nrc0.filter((r: any) => Number(r.year) > lo);
-  const triPts = airWater(tri, lo, hi);
-  const nrcPts = yearSeries(nrc, "reports", Number(nrc[0]?.year ?? hiNow - 5), hiNow, y => (y === hiNow ? partial(nrc.at(-1)?.last) : undefined));
-  const ePts = yearSeries(echo, "formal", 2022, hiNow, y => (y === hiNow ? partial(echo.at(-1)?.last) : undefined), true);
-  const cells: Cell[] = [
-    { id: "releases", kicker: "Toxics Release Inventory", title: "Pounds facilities reported releasing to air and water", pts: triPts, unit: "lb", fmt: n => `${short(n)} lb`, src: SRC_TRI,
-      note: "Facilities' own reported figures, compiled by EPA, summed across chemicals; not a measure of risk. Changes can reflect production, estimation method or reporting." },
-    { id: "spills", kicker: "National Response Center", title: "Incident reports made to the NRC", pts: nrcPts, unit: "reports", fmt: n => fmtNum(n), src: SRC_NRC, note: "Initial reports, not verified when published." },
-    { id: "enforcement", kicker: "EPA ECHO", title: "Formal enforcement actions listed", pts: ePts, unit: "actions", fmt: n => fmtNum(n), src: SRC_ECHO, note: "As listed in ECHO. A listing is an agency action, not a court finding." },
-  ];
-  return `${trio(cells)}
-  ${panel({ id: "map", kicker: "Where the records are", title: `Facilities and incident reports in ${PARISH_LABEL(parish)}`, sub: `Open a dot for its records, or a neighboring parish to move there.`, body: await mapFor(parish) })}
-  ${panel({ id: "measures", kicker: PARISH_LABEL(parish), title: "The records in numbers", sub: `The same measures as on the <a href="/#measures">overview</a>, for ${esc(PARISH_LABEL(parish))} only.`, body: measuresTable(ms) })}
-  ${top.length ? panel({ kicker: "Toxics Release Inventory", title: "Facilities in this parish", sub: "Facilities that filed TRI forms, in alphabetical order. This is a directory, not a ranking.", body: `<ul class="cols2">${top.map((r: any) => `<li><a href="${esc(facilityPath(r.trifd, r.facility_name))}">${esc(softCase(r.facility_name))}</a> <span class="note">${r.first_year === r.last_year ? r.first_year : `${r.first_year}–${r.last_year}`}</span></li>`).join("")}</ul>` }) : ""}
-  ${inc.length ? panel({ kicker: `Toxics Release Inventory · ${hi}`, title: "Reported increases in releases to water", sub: `From ${hi - 1} to ${hi}, as reported by the facilities. Changes from year to year can reflect changes in a facility's production, estimation method or reporting, not only in releases.`, body: increaseList(inc, "water", lo) }) : ""}`;
+  const [tri, inc, top, ms] = await Promise.all([db.triTrend(parish), db.topIncreases(5, parish, "water"), db.facilityDirectory(parish), db.measures(parish)]);
+  const lo = Number(tri[0]?.year ?? 2020), hi = Number(tri.at(-1)?.year ?? lo);
+  const name = PARISH_LABEL(parish), slug = parishSlug(parish);
+  const b = areaBasics(ms, name, { tri: ["#facilities", "See the facilities"], nrc: [`/records?source=nrc&parish=${slug}`, "See the reports"], echo: [`/records?source=echo&parish=${slug}`, "See the actions"] });
+  return `<style>${BASICS_CSS}</style>
+  ${panel({ kicker: "The basics", title: `${name} in three numbers`, body: (b.length ? basics(b) + BASICS_HOW : `<p>No reports from these sources are recorded for this parish in the years loaded here.</p>`) + `<p class="note">Before reading: release figures are the facilities' own reports; calls to the National Response Center are unchecked first reports; an enforcement action is not a court ruling. <a href="/about#interpret">More on reading these records</a>.</p>` })}
+  ${panel({ id: "map", kicker: "Where", title: `Where the facilities are in ${name}`, sub: `Each dot is a plant that files chemical release reports. Click a dot for its records, or a neighboring parish to move there.`, body: await mapFor(parish) })}
+  ${top.length ? panel({ id: "facilities", kicker: "Facilities", title: `Plants in ${name} that file chemical release reports`, sub: "In alphabetical order, with the years they filed. This is a directory, not a ranking. Open one to see what it reported.", body: `<ul class="cols2">${top.map((r: any) => `<li><a href="${esc(facilityPath(r.trifd, r.facility_name))}">${esc(softCase(r.facility_name))}</a> <span class="note">${r.first_year === r.last_year ? r.first_year : `${r.first_year}–${r.last_year}`}</span></li>`).join("")}</ul>` }) : ""}
+  ${deepPanel({ id: "measures", summary: `All the numbers for ${name}, year by year`, sub: `The same measures as on <a href="/numbers#measures">the numbers in detail</a>, for ${esc(name)} only.`, body: measuresTable(ms) })}
+  ${inc.length ? deepPanel({ summary: `Largest reported increases in releases to water, ${hi - 1} to ${hi}`, sub: `As reported by the facilities. Changes from year to year can reflect changes in a facility's production, estimation method or reporting, not only in releases.`, body: increaseList(inc, "water", lo) }) : ""}`;
 }
