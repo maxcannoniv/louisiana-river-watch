@@ -1,6 +1,6 @@
 // HTML for the River Watch site. Every sentence on a record page is built from the record's own fields,
 // attributed to its source. No adjectives of judgment, no characterizing intent (see project editorial standards).
-import { esc, softCase, PARISH_LABEL, parishSlug, slugify, fmtDate, isoDate, fmtNum, fmtMoney, unitWord, statuteName } from "./format.ts";
+import { esc, softCase, PARISH_LABEL, parishSlug, slugify, fmtDate, isoDate, fmtNum, fmtMoney, unitWord, statuteName, facilityPath, town } from "./format.ts";
 import type { FeedRow, Filters } from "./db.ts";
 import { CHART_CSS, CHART_JS } from "./charts.ts";
 import { CONTACT_CSS } from "./contact.ts";
@@ -9,7 +9,7 @@ import { MAP_CSS } from "./map.ts";
 import { PAGE_SIZE } from "./db.ts";
 
 export const SITE = "Louisiana River Watch";
-const BASE = (Bun.env.SITE_URL || "https://louisianariverwatch.com").replace(/\/$/, "");
+export const BASE = (Bun.env.SITE_URL || "https://louisianariverwatch.com").replace(/\/$/, "");
 // INDEXING=on: whole site indexable. INDEXING=topics: only the topic pages (TOPIC_PATHS) and the record pages they feature.
 // Anything else (default): noindex everywhere. Turn on only with Max's approval.
 export const INDEXING = Bun.env.INDEXING === "on";
@@ -118,6 +118,7 @@ td.n,th.n{text-align:right;font-variant-numeric:lining-nums tabular-nums}
 .summary{font-size:1.12rem;color:var(--ink2)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:0 28px;border-top:1px solid var(--line)}.grid a{display:block;padding:9px 0;border-bottom:1px solid var(--line);text-decoration:none;color:var(--ink)}.grid a:hover{color:var(--link)}
 .crumb{font:.82rem var(--sans);color:var(--muted);margin-bottom:6px}.crumb a{color:var(--muted)}
+.where{font:.95rem/1.5 var(--sans);color:var(--ink2);margin:-.2em 0 .4em}.aka{margin:0 0 .8em}
 .more{font-family:var(--sans);font-size:.92rem}
 .cta{display:flex;gap:22px;flex-wrap:wrap;margin-top:14px}
 footer{border-top:1px solid var(--line);color:var(--muted);font:.84rem/1.55 var(--sans);padding:26px 0 44px}footer a{color:var(--ink2)}footer .cols{display:grid;grid-template-columns:2fr 1fr;gap:36px}footer b{color:var(--ink);font-weight:600;display:block;margin-bottom:4px}footer .indep{margin:12px 0 0}footer p{max-width:none}
@@ -251,6 +252,11 @@ const qty = (n: any, u: string | null) => (n === null || n === undefined ? "not 
 const facts = (rows: [string, string][]) => `<dl class="facts">${rows.map(([k, v]) => `<dt>${LABEL_TERM[k] ? term(LABEL_TERM[k], k) : esc(k)}</dt><dd>${v}</dd>`).join("")}</dl>`;
 const sources = (items: { href: string; label: string; note?: string }[]) =>
   `<ul>${items.map(i => `<li><a href="${esc(i.href)}" rel="nofollow">${esc(i.label)}</a>${i.note ? ` <span class="note">${esc(i.note)}</span>` : ""}</li>`).join("")}</ul>`;
+// Record pages sit under their facility: Facilities › facility › record (visible crumb and BreadcrumbList).
+const crumb = (fac: string, href: string) => `<div class="crumb"><a href="/facilities">Facilities</a> › <a href="${esc(href)}">${esc(fac)}</a></div>`;
+const crumbLd = (fac: string, href: string, name: string, url: string) => ({ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
+  { "@type": "ListItem", position: 1, name: "Facilities", item: BASE + "/facilities" }, { "@type": "ListItem", position: 2, name: fac, item: BASE + href },
+  { "@type": "ListItem", position: 3, name, item: BASE + url }] });
 const ld = (headline: string, date: string, desc: string, url: string) => ({ "@context": "https://schema.org", "@type": "Dataset", name: headline, description: desc, datePublished: date || undefined, url: BASE + url, isAccessibleForFree: true, creator: { "@type": "Organization", name: SITE } });
 
 
@@ -298,7 +304,8 @@ export function triPage(d: any, path: string) {
   const air = r.fugitive_air === null && r.stack_air === null ? null : (Number(r.fugitive_air) || 0) + (Number(r.stack_air) || 0);
   const fr: FeedRow = { kind: "tri", rid: r.doc_ctrl_num, d: null, parish: r.parish, subject: r.facility_name, a: r.chemical, b: r.onsite_total === null ? null : String(r.onsite_total), c: u, e: String(r.year), waterbody: null };
   const h = headline(fr);
-  const where = [softCase(r.city), r.parish ? PARISH_LABEL(r.parish) : null].filter(Boolean).join(", ");
+  const where = [town(r.city), r.parish ? PARISH_LABEL(r.parish) : null].filter(Boolean).join(", ");
+  const facHref = facilityPath(r.trifd, d.facName || r.facility_name);
   const summary = `${esc(fac)}${where ? ` (${esc(where)})` : ""} reported to the EPA Toxics Release Inventory that it released ${fmtNum(r.onsite_total)} ${unitWord(u, Number(r.onsite_total))} of ${esc(r.chemical)} on site in ${r.year}. `
     + `Of that, the facility reported ${fmtNum(air)} ${unitWord(u, air)} to air and ${fmtNum(r.water)} ${unitWord(u, Number(r.water))} to water. `
     + `TRI figures are submitted and certified by the facility and compiled by EPA; they are not measurements taken by EPA.`;
@@ -309,9 +316,10 @@ export function triPage(d: any, path: string) {
   for (let y = hi; y >= lo; y--) { const x = byYear.get(y);
     histRows.push(x ? `<tr><td>${y}${y === r.year ? " (this report)" : ""}</td><td class="n">${fmtNum((Number(x.fugitive_air) || 0) + (Number(x.stack_air) || 0))}</td><td class="n">${fmtNum(x.water)}</td><td class="n">${fmtNum(x.onsite_total)}</td><td>${esc(x.docs)}</td></tr>`
       : `<tr><td>${y}</td><td colspan="4" class="note">No form for this chemical from this facility in the TRI data files loaded here</td></tr>`); }
-  const body = `${badges("tri", r.parish, flags)}<h1>${esc(h)}</h1>${whatIs("tri")}<p class="summary">${summary}</p>
+  const body = `${crumb(fac, facHref)}${badges("tri", r.parish, flags)}<h1>${esc(h)}</h1>${whatIs("tri")}<p class="summary">${summary}</p>
+  <p class="note">All of this facility's reports, by year and chemical: <a href="${esc(facHref)}">${esc(fac)}${where ? `, ${esc(where)}` : ""}</a>.</p>
   <h2>Key facts</h2>${facts([
-    ["Facility", esc(fac) + (r.parent_co ? ` <span class="note">(parent company listed: ${esc(softCase(r.parent_co))})</span>` : "")],
+    ["Facility", `<a href="${esc(facHref)}">${esc(fac)}</a>` + (r.parent_co ? ` <span class="note">(parent company listed: ${esc(softCase(r.parent_co))})</span>` : "")],
     ["Location", esc(where || "not listed")], ["Chemical", `${esc(r.chemical)}${r.cas ? ` <span class="note">CAS ${esc(r.cas)}</span>` : ""}`], ["Reporting year", String(r.year)],
     ["Fugitive air", qty(r.fugitive_air, u)], ["Stack air", qty(r.stack_air, u)], ["Water", qty(r.water, u)],
     ["Underground injection", qty(r.underground, u)], ["Total on-site release", qty(r.onsite_total, u)], ["Off-site transfers", qty(r.offsite_total, u)],
@@ -332,19 +340,21 @@ export function triPage(d: any, path: string) {
   ${d.sameYear.length ? `<h2>Other chemicals this facility reported for ${r.year}</h2><ul>${d.sameYear.map((x: any) => `<li><a href="${esc(recordPath("tri", x.doc_ctrl_num, [fac, x.chemical, String(r.year)]))}">${esc(x.chemical)}</a> <span class="note">${fmtNum(x.onsite_total)} ${unitWord(x.unit)} on site</span></li>`).join("")}</ul>` : ""}
   ${TRI_CONTEXT}<p class="note">The newest TRI reporting year loaded on this site is ${hi}; EPA publishes each year's TRI data the following year. Quantities are shown in the unit the facility reported (${esc(unitWord(u))}).</p>
   ${provenance("tri", `Reporting year ${r.year}`, d.loaded)}`;
-  return page({ title: h, shortTitle: recordTitle(fr), description: summary.replace(/<[^>]+>/g, "").slice(0, 300), path, body, jsonld: ld(h, `${r.year}-12-31`, summary.replace(/<[^>]+>/g, ""), path) });
+  return page({ title: h, shortTitle: recordTitle(fr), description: summary.replace(/<[^>]+>/g, "").slice(0, 300), path, body, jsonld: [ld(h, `${r.year}-12-31`, summary.replace(/<[^>]+>/g, ""), path), crumbLd(fac, facHref, recordTitle(fr), path)] });
 }
 
 export function echoPage(d: any, path: string) {
   const r = d.r; const fac = softCase(r.name);
   const fr: FeedRow = { kind: "echo", rid: r.id, d: r.action_date, parish: r.parish, subject: r.name, a: r.action_type, b: r.statute, c: r.kind, e: r.penalty, waterbody: null };
   const h = headline(fr);
-  const where = [softCase(r.street), softCase(r.city), r.parish ? PARISH_LABEL(r.parish) : null].filter(Boolean).join(", ");
+  const where = [softCase(r.street), town(r.city), r.parish ? PARISH_LABEL(r.parish) : null].filter(Boolean).join(", ");
+  const facs = (d.facs || []) as { trifd: string; n: string }[]; const facHref = facs[0] ? facilityPath(facs[0].trifd, facs[0].n) : "";
   const summary = `EPA's Enforcement and Compliance History Online (ECHO) database lists a ${echoKindWord(r.kind)}${r.action_type ? `, "${esc(r.action_type)}",` : ""} under the ${esc(statuteName(r.statute))} for ${esc(fac)}, dated ${fmtDate(r.action_date)}. `
     + `ECHO lists the lead agency as ${esc(r.lead_agency || "not listed")}.` + (r.kind === "formal" ? (Number(r.penalty) > 0 ? ` Penalty amount listed in ECHO: ${fmtMoney(r.penalty)}.` : ` ECHO lists no penalty amount for this action.`) : "");
-  const body = `${badges("echo", r.parish, [r.kind === "formal" ? "Formal action" : "Notice"])}<h1>${esc(h)}</h1>${whatIs("echo")}<p class="summary">${summary}</p>
+  const body = `${facHref ? crumb(softCase(facs[0].n), facHref) : ""}${badges("echo", r.parish, [r.kind === "formal" ? "Formal action" : "Notice"])}<h1>${esc(h)}</h1>${whatIs("echo")}<p class="summary">${summary}</p>
+  ${facs.length ? `<p class="note">This facility's page, with its yearly chemical release reports and every ECHO listing: ${facs.map(f => `<a href="${esc(facilityPath(f.trifd, f.n))}">${esc(softCase(f.n))}</a>`).join(", ")}.</p>` : ""}
   <h2>Key facts</h2>${facts([
-    ["Facility", esc(fac)], ["Address", esc(where || "not listed")], ["Record type in ECHO", r.kind === "formal" ? "Formal enforcement action" : "Notice (informal action)"],
+    ["Facility", facHref ? `<a href="${esc(facHref)}">${esc(fac)}</a>` : esc(fac)], ["Address", esc(where || "not listed")], ["Record type in ECHO", r.kind === "formal" ? "Formal enforcement action" : "Notice (informal action)"],
     ["Action type (as listed)", esc(r.action_type || "not listed")], ["Statute", esc(statuteName(r.statute))], ["Lead agency (as listed)", esc(r.lead_agency || "not listed")],
     ["Date", fmtDate(r.action_date)], ...(r.kind === "formal" ? [["Penalty (as listed)", penaltyText(r.penalty)] as [string, string]] : []), ["Case status", "not included in the ECHO data loaded here; see the ECHO facility report or the underlying document"],
     ["Enforcement identifier", esc(r.enf_identifier || "not listed")], ["ECHO / FRS registry ID", esc(r.registry_id)], ["Programs at this facility", esc(r.programs || "not listed")],
@@ -358,7 +368,7 @@ export function echoPage(d: any, path: string) {
   ${d.tri.length ? `<h2>TRI reports from this facility</h2><ul>${d.tri.map((x: any) => `<li><a href="${esc(recordPath("tri", x.doc_ctrl_num, [fac, x.chemical, String(x.year)]))}">${x.year}: ${esc(x.chemical)}</a> <span class="note">${fmtNum(x.onsite_total)} ${unitWord(x.unit)} on site (facility-reported)</span></li>`).join("")}</ul>` : ""}
   <h2>What this record does not show</h2><div class="box"><p>ECHO lists the date, statute, agency, action type and any penalty. It does not include the enforcement document or say what the action was about. For state-led actions the document is generally filed in LDEQ's document system under the facility. An ECHO listing records an agency enforcement step; it is not by itself a finding that a law was violated, and the facility may have contested or resolved it. Legal status is only what the action type and the underlying document state. ECHO is one database and does not represent this facility's entire compliance history.</p>${ENF_CONTEXT}</div>
   ${provenance("echo", `Action dated ${fmtDate(r.action_date)}`, d.loaded)}`;
-  return page({ title: h, shortTitle: recordTitle(fr), description: summary.replace(/<[^>]+>/g, "").slice(0, 300), path, body, jsonld: ld(h, isoDate(r.action_date), summary.replace(/<[^>]+>/g, ""), path) });
+  return page({ title: h, shortTitle: recordTitle(fr), description: summary.replace(/<[^>]+>/g, "").slice(0, 300), path, body, jsonld: [ld(h, isoDate(r.action_date), summary.replace(/<[^>]+>/g, ""), path), ...(facHref ? [crumbLd(softCase(facs[0].n), facHref, recordTitle(fr), path)] : [])] });
 }
 
 export function nrcPage(d: any, path: string) {

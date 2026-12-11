@@ -99,7 +99,8 @@ export async function triRecord(id: string) {
   const echo = r.frs_id ? await sql`SELECT a.id, a.kind, a.statute, a.action_type, a.action_date, a.penalty, f.name FROM echo_actions a JOIN echo_facilities f USING (registry_id)
     WHERE a.registry_id=${r.frs_id} ORDER BY a.action_date DESC NULLS LAST LIMIT 40` : [];
   const fits = await triFits(r.chemical, r.year, r.parish);
-  return { r, history, range: years[0], sameYear, echo, fits };
+  const [fac] = await sql`SELECT max(facility_name) n FROM tri_releases WHERE trifd=${r.trifd}`; // the name the facility page URL uses
+  return { r, history, range: years[0], sameYear, echo, fits, facName: fac?.n || r.facility_name };
 }
 
 export async function echoRecord(id: string) {
@@ -108,7 +109,8 @@ export async function echoRecord(id: string) {
   const others = await sql`SELECT id, kind, statute, action_type, action_date, penalty FROM echo_actions WHERE registry_id=${r.registry_id} AND id<>${id}
     ORDER BY action_date DESC NULLS LAST LIMIT 60`;
   const tri = await sql`SELECT doc_ctrl_num, year, chemical, onsite_total, unit FROM tri_releases WHERE frs_id=${r.registry_id} ORDER BY year DESC, onsite_total DESC NULLS LAST LIMIT 40`;
-  return { r, others, tri };
+  const facs = await sql`SELECT trifd, max(facility_name) n FROM tri_releases WHERE frs_id=${r.registry_id} GROUP BY trifd ORDER BY max(year) DESC LIMIT 3`; // facility pages on this site
+  return { r, others, tri, facs };
 }
 
 export async function nrcRecord(id: string) {
@@ -184,7 +186,7 @@ export async function topFacilities(limit = 25, parish?: string) {
 }
 export async function facility(trifd: string) {
   const info = await sql`SELECT trifd, max(facility_name) facility_name, max(city) city, max(parish) parish, max(parent_co) parent_co, max(frs_id) frs_id, max(industry_sector) sector,
-    min(year) first_year, max(year) last_year FROM tri_releases WHERE trifd=${trifd} GROUP BY trifd`;
+    avg(lat) lat, avg(lon) lon, min(year) first_year, max(year) last_year FROM tri_releases WHERE trifd=${trifd} GROUP BY trifd`;
   if (!info.length) return null;
   const years = await sql`SELECT year, sum(coalesce(fugitive_air,0)+coalesce(stack_air,0)) FILTER (WHERE coalesce(unit,'Pounds') ILIKE 'pound%') air,
     sum(coalesce(water,0)) FILTER (WHERE coalesce(unit,'Pounds') ILIKE 'pound%') water, sum(coalesce(onsite_total,0)) FILTER (WHERE coalesce(unit,'Pounds') ILIKE 'pound%') onsite, count(*)::int forms
@@ -195,7 +197,11 @@ export async function facility(trifd: string) {
   const frs = info[0].frs_id;
   const echo = frs ? await sql`SELECT a.id, a.kind, a.statute, a.lead_agency, a.action_type, a.action_date, a.penalty, f.name FROM echo_actions a JOIN echo_facilities f USING (registry_id)
     WHERE a.registry_id=${frs} ORDER BY a.action_date DESC NULLS LAST` : [];
-  return { info: info[0], years, range, chems, echo };
+  // Every name the facility appears under in the records (TRI forms by year, and its ECHO listing), so a reader
+  // searching by the name they know finds the page. Shown with the source of each name.
+  const names = await sql`SELECT facility_name n, min(year) lo, max(year) hi FROM tri_releases WHERE trifd=${trifd} GROUP BY facility_name ORDER BY max(year) DESC, facility_name`;
+  const echoFac = frs ? await sql`SELECT name, street, city FROM echo_facilities WHERE registry_id=${frs}` : [];
+  return { info: info[0], years, range, chems, echo, names, echoFac: echoFac[0] || null };
 }
 export async function facilityIdsForSitemap() {
   return await sql`SELECT trifd, max(facility_name) n FROM tri_releases WHERE parish IN (SELECT parish FROM scope_parishes) GROUP BY trifd`;
