@@ -19,6 +19,13 @@ export const PARISH_LABEL = (p: string | null | undefined): string => {
 export const parishSlug = (p: string) => p.toLowerCase().replace(/\s+/g, "-");
 export const slugParish = (s: string) => s.toUpperCase().replace(/-/g, " ");
 export const slugify = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80);
+// Facility page URL. The slug uses the facility's TRI name (max over its forms) so every link to it is the same.
+export const facilityPath = (trifd: string, name: string) => `/facilities/${trifd}-${slugify(softCase(name))}`;
+// Town name for reading and search: "SAINT JAMES" -> "St. James" (as people write it), "LA PLACE" -> "LaPlace".
+export function town(c: string | null | undefined): string {
+  const t = softCase(c).trim();
+  return /^la ?place$/i.test(t) ? "LaPlace" : t.replace(/^Saint\b/, "St.").replace(/^St\b(?!\.)/, "St.");
+}
 
 export function fmtDate(d: Date | string | null | undefined): string {
   if (!d) return "Date not listed";

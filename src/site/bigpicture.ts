@@ -2,19 +2,19 @@
 // with the method stated beside it. Words stay neutral: "reported", "listed", never judgment.
 import { BASELINE_YEAR } from "../baseline.ts";
 import * as db from "./db.ts";
-import { page, feedList, recordPath, SITE, TRI_CONTEXT, clip, type Loaded } from "./render.ts";
+import { page, feedList, recordPath, SITE, TRI_CONTEXT, clip, BASE, type Loaded } from "./render.ts";
 import { columns, spark, meter, type Pt } from "./charts.ts";
 import { riverMap, type MapPt } from "./map.ts";
 import { recordPath as recPath } from "./render.ts";
 import { term, whatIs } from "./explain.ts";
 import { dowFeature, FEATURE_CSS } from "./topics.ts";
-import { esc, softCase, PARISH_LABEL, parishSlug, slugify, fmtDate, fmtNum, fmtMoney, isoDate } from "./format.ts";
+import { esc, softCase, PARISH_LABEL, parishSlug, slugify, fmtDate, fmtNum, fmtMoney, isoDate, town, facilityPath } from "./format.ts";
 
 // Short display name for long TRI chemical names, e.g. "Nitrate compounds (water dissociable; ...)" -> "Nitrate compounds". Full name stays on the record page.
 const chemShort = (c: string) => (c.length > 40 ? c.replace(/\s*\(.*\)\s*$/, "") : c);
 const lb = (n: any) => `${fmtNum(Math.round(Number(n) || 0), 0)} lb`;
 const short = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(/\.0$/, "")} million` : Math.round(n).toLocaleString("en-US"));
-export const facilityPath = (trifd: string, name: string) => `/facilities/${trifd}-${slugify(softCase(name))}`;
+export { facilityPath } from "./format.ts";
 
 function yearSeries(rows: any[], key: string, lo: number, hi: number, note?: (y: number) => string | undefined, zero = false): Pt[] {
   const m = new Map(rows.map(r => [Number(r.year), r]));
@@ -306,10 +306,33 @@ export async function facilities(_u: URL) {
   <p class="sub">The list is alphabetical on purpose: this site does not rank facilities. Pounds alone do not show how harmful a release was, and different chemicals cannot be fairly compared by weight. Each record links to the agency source for the full details.</p>
   <p class="note">${list.length} facilities in the river parishes that filed EPA Toxics Release Inventory forms in the years loaded on this site, in alphabetical order.</p>
   <table><thead><tr><th>Facility</th><th>Parish</th><th class="n">TRI reporting years</th><th class="n">Forms</th></tr></thead><tbody>
-  ${list.map((r: any) => `<tr><td><a href="${esc(facilityPath(r.trifd, r.facility_name))}">${esc(softCase(r.facility_name))}</a>${r.parent_co ? `<div class="note">Parent company listed: ${esc(softCase(r.parent_co))}</div>` : ""}</td><td>${esc(PARISH_LABEL(r.parish).replace(" Parish", ""))}</td><td class="n">${r.first_year === r.last_year ? r.first_year : `${r.first_year}–${r.last_year}`}</td><td class="n">${fmtNum(r.forms)}</td></tr>`).join("")}</tbody></table></section>`;
+  ${list.map((r: any) => `<tr><td><a href="${esc(facilityPath(r.trifd, r.facility_name))}">${esc(softCase(r.facility_name))}</a><div class="note">${[town(r.city), r.parent_co ? `Parent company listed: ${softCase(r.parent_co)}` : ""].filter(Boolean).map(esc).join(" · ")}</div></td><td>${esc(PARISH_LABEL(r.parish).replace(" Parish", ""))}</td><td class="n">${r.first_year === r.last_year ? r.first_year : `${r.first_year}–${r.last_year}`}</td><td class="n">${fmtNum(r.forms)}</td></tr>`).join("")}</tbody></table></section>`;
   return page({ title: "Facilities: reported chemical release data, Louisiana river parishes", shortTitle: "Facilities: chemical release records, river parishes", path: "/facilities", body, description: "Directory of facilities along the lower Mississippi in Louisiana that filed EPA Toxics Release Inventory reports, with links to each facility's records." });
 }
 
+// <title> for a facility page: the name people search for plus the town, which most searches include
+// ("koch st james", "linde geismar plant"). The town is left out when the name already has it.
+const norm = (x: string) => x.toLowerCase().replace(/\bsaint\b/g, "st").replace(/[^a-z0-9]+/g, " ").trim();
+export function facilityTitle(name: string, twn: string): { title: string; short: string } {
+  const loc = (n: string) => !twn ? "Louisiana" : norm(n).includes(norm(twn)) ? "LA" : `${twn}, LA`;
+  const title = `${name} (${loc(name)}): chemical releases and enforcement`;
+  // Shorter forms for the 60-character limit; legal suffixes (LLC, Inc, Corp...) go before any word of the name does.
+  const bare = name.replace(/,?\s+(LLC|L\.?L\.?C\.?|Inc\.?|Corp\.?|Co\.?|LP|L\.?P\.?|Corporation|Company)(?=\s|$|\s*-)/g, "").replace(/\s{2,}/g, " ").trim();
+  const forms = [...new Set([name, bare])];
+  const short = [(n: string) => `${n} (${loc(n)}): releases and enforcement`, (n: string) => `${n} (${loc(n)}): EPA records`, (n: string) => `${n}, ${loc(n)}`]
+    .flatMap(f => forms.map(f)).find(x => x.length <= 60)
+    ?? (() => { const tail = twn ? `, ${twn}, LA` : ", Louisiana"; return clip(bare, 60 - tail.length) + tail; })();
+  return { title, short };
+}
+// Other names the facility is listed under: older TRI names, its EPA ECHO name, and LDEQ site names. Each with its source.
+function facilityNames(d: any, ldeq: { ais?: { name: string }[] }, shown: string): { name: string; src: string }[] {
+  const seen = new Set([norm(shown)]); const out: { name: string; src: string }[] = [];
+  const add = (n: string | null | undefined, src: string) => { const v = softCase(n || "").trim(); if (v && !seen.has(norm(v))) { seen.add(norm(v)); out.push({ name: v, src }); } };
+  for (const r of d.names || []) add(r.n, `EPA TRI, ${r.lo === r.hi ? r.lo : `${r.lo}–${r.hi}`}`);
+  add(d.echoFac?.name, "EPA ECHO");
+  for (const a of ldeq?.ais || []) add(a.name, "LDEQ");
+  return out.slice(0, 6);
+}
 export async function facilityPage(trifd: string, reqPath: string, loaded?: Loaded): Promise<{ redirect?: string; html?: string } | null> {
   const d = await db.facility(trifd); if (!d) return null;
   const fm = await db.facilityMeasures(trifd, d.info.frs_id || null);
@@ -318,6 +341,7 @@ export async function facilityPage(trifd: string, reqPath: string, loaded?: Load
   const ldeq = await db.facilityLdeqDocs(trifd);
   const i = d.info; const path = facilityPath(trifd, i.facility_name);
   if (path !== reqPath) return { redirect: path };
+  const name = softCase(i.facility_name), twn = town(i.city), parish = PARISH_LABEL(i.parish), pslug = i.parish ? parishSlug(i.parish) : "";
   const lo = Number(d.range.lo), hi = Number(d.range.hi);
   const total = airWater(d.years, lo, hi);
   const chems = (d.chems as any[]);
@@ -331,12 +355,15 @@ export async function facilityPage(trifd: string, reqPath: string, loaded?: Load
   const lastYr = total.filter(p => p.v !== null).at(-1), nChem = chems.filter(c => !(c.unit || "").toLowerCase().startsWith("gram") && Number((c.hist as any[]).at(-1)?.year) === Number(lastYr?.x)).length;
   const notices = echo.length - formal.length;
   const inShort = `<div class="inshort"><div class="kicker">In short</div>
-    <p>${esc(softCase(i.facility_name))} is a facility in ${esc(softCase(i.city))}, ${esc(PARISH_LABEL(i.parish))}, that files yearly chemical release reports with EPA.${i.parent_co ? ` The parent company named in those reports is ${esc(softCase(i.parent_co))}.` : ""}</p>
+    <p>${esc(name)} is a facility in ${twn ? esc(twn) + ", " : ""}${esc(PARISH_LABEL(i.parish))}, Louisiana, that files yearly chemical release reports with EPA.${i.parent_co ? ` The parent company named in those reports is ${esc(softCase(i.parent_co))}.` : ""}</p>
     ${lastYr ? `<p>For ${lastYr.x}, the facility reported releasing <b>${lb(lastYr.v)}</b> of ${plural(nChem, "chemical", "chemicals")} into the air and water. These are its own figures; EPA publishes them but does not measure them.</p>` : ""}
     ${i.frs_id ? `<p>${echo.length ? `EPA's enforcement database lists <b>${plural(formal.length, "formal enforcement action", "formal enforcement actions")}</b>${formal.length ? ` (${pen > 0 ? `${fmtMoney(pen)} in penalties` : "no penalties"} listed)` : ""} and ${plural(notices, "notice", "notices")} for this facility in the years loaded here.` : `EPA's enforcement database lists no enforcement actions for this facility in the years loaded here.`} An enforcement listing is an agency step, not a court ruling.</p>` : ""}
     <p class="note">Below: the yearly chart, each chemical it reported, and every listing, each linked to its source.</p></div>`;
-  const body = `<style>${BASICS_CSS}</style><div class="crumb"><a href="/facilities">Facilities</a> › ${esc(PARISH_LABEL(i.parish))}</div>
-  <h1>${esc(softCase(i.facility_name))}</h1>${inShort}
+  const aka = facilityNames(d, ldeq as any, name);
+  const body = `<style>${BASICS_CSS}</style><div class="crumb"><a href="/facilities">Facilities</a> › ${pslug ? `<a href="/parishes/${pslug}">${esc(parish)}</a>` : esc(parish)}</div>
+  <h1>${esc(name)}</h1>
+  <p class="where">${twn ? `${esc(twn)}, ` : ""}${esc(parish)}, Louisiana${i.parent_co ? ` · Parent company listed: ${esc(softCase(i.parent_co))}` : ""}</p>
+  ${aka.length ? `<p class="note aka">Also listed in government records as: ${aka.map(a => `${esc(a.name)} <span class="src">(${esc(a.src)})</span>`).join("; ")}</p>` : ""}${inShort}
   ${chartPanel({ kicker: "Toxics Release Inventory", title: "Reported releases to air and water, by year", sub: "All chemicals reported in pounds, summed (chemicals reported in grams are not included). A dash means no TRI forms that year. These are the facility's own reported figures, compiled by EPA; changes can reflect production, estimation method or reporting.", pts: total, unit: "lb", side: [...compare(total, n => lb(n), "Reported"), { k: "Enforcement listings in ECHO", v: `${formal.length} formal`, d: `${echo.length - formal.length} notice${echo.length - formal.length === 1 ? "" : "s"} · ${fmtMoney(pen)} in penalties listed` }] })}
   ${panel({ id: "measures", kicker: "Year by year", title: "Every measure for this facility, in charts", sub: `The same measures as on <a href="/numbers#measures">the numbers in detail</a>, for this facility's TRI forms${i.frs_id ? " and its ECHO listings (FRS ID " + esc(i.frs_id) + ")" : ""}.`, body: measuresTable({ tri: fm.tri, nrc: [], echo: fm.echo, insp: fm.insp, dmr: fm.dmr }, { facility: true, hasEcho: !!i.frs_id, hasDmr: fm.hasDmr }) })}
   ${panel({ kicker: "By chemical", title: "Chemicals this facility reported", sub: `Largest first, by air and water releases over ${lo}–${hi}. The small chart shows each year; a flat gray mark means no form that year.`, body: `<ol class="rlist">${chemRows}</ol>${chems.length > 12 ? `<details class="tv"><summary>All ${chems.length} chemicals</summary><ul>${chems.slice(12).map(c => { const l = (c.hist as any[]).at(-1); return `<li><a href="${esc(recordPath("tri", l.doc, [softCase(i.facility_name), c.chemical, String(l.year)]))}">${esc(c.chemical)}</a></li>`; }).join("")}</ul></details>` : ""}` })}
@@ -344,7 +371,20 @@ export async function facilityPage(trifd: string, reqPath: string, loaded?: Load
     body: echo.length ? `<table><thead><tr><th>Date</th><th>Action (as listed)</th><th>Law</th><th>Agency</th><th class="n">Penalty</th></tr></thead><tbody>${echo.map(a => `<tr><td>${fmtDate(a.action_date)}</td><td><a href="${esc(recordPath("echo", a.id, [softCase(a.name), a.action_type, isoDate(a.action_date)]))}">${esc(softCase(a.action_type) || (a.kind === "formal" ? "Formal action" : "Notice"))}</a></td><td>${esc(a.statute || "")}</td><td>${esc(a.lead_agency || "")}</td><td class="n">${a.kind === "formal" ? (Number(a.penalty) > 0 ? fmtMoney(a.penalty) : "none listed") : ""}</td></tr>`).join("")}</tbody></table>` : `<p>No ECHO enforcement records are linked to this facility's TRI ID on this site.</p>` })}
   ${i.frs_id ? inspPanel(insp as any[], i.frs_id) + dmrPanel(dmr as any) : ""}${ldeqPanel(ldeq as any, trifd)}
   <section class="panel">${TRI_CONTEXT}<p class="note">Sources: EPA Toxics Release Inventory Basic Data Files for Louisiana (reporting years ${lo}–${hi})${loaded?.tri ? `, last loaded on this site ${fmtDate(loaded.tri)}` : ""}; EPA ECHO${loaded?.echo ? `, last loaded ${fmtDate(loaded.echo)}` : ""}. <a href="/about#interpret">How to interpret this information</a>.</p></section>`;
-  return { html: page({ title: `${softCase(i.facility_name)}: reported releases and enforcement`, shortTitle: clip(softCase(i.facility_name), 30) + ": releases and enforcement", path, body, description: `Chemical releases ${softCase(i.facility_name)} reported to EPA by year and chemical, and its enforcement listings, from government sources.` }) };
+  const t = facilityTitle(name, twn);
+  const desc = `${name}${twn ? ` in ${twn}` : ""}, ${parish}, Louisiana: ${lastYr ? `${lb(lastYr.v)} of chemical releases to air and water reported to EPA for ${lastYr.x} (facility-reported), ` : ""}yearly TRI data ${lo}–${hi}${i.frs_id ? `, ${plural(echo.length, "EPA ECHO enforcement listing", "EPA ECHO enforcement listings")}` : ""}, and links to each source.`;
+  const jsonld = [
+    { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Facilities", item: BASE + "/facilities" },
+      ...(pslug ? [{ "@type": "ListItem", position: 2, name: parish, item: `${BASE}/parishes/${pslug}` }] : []),
+      { "@type": "ListItem", position: pslug ? 3 : 2, name, item: BASE + path }] },
+    { "@context": "https://schema.org", "@type": "WebPage", name: t.title, url: BASE + path, description: desc, inLanguage: "en-US",
+      isPartOf: { "@type": "WebSite", name: SITE, url: BASE + "/" },
+      about: { "@type": "Place", name, ...(aka.length ? { alternateName: aka.map(a => a.name) } : {}),
+        address: { "@type": "PostalAddress", ...(twn ? { addressLocality: twn } : {}), addressRegion: "LA", addressCountry: "US" },
+        ...(i.lat && i.lon ? { geo: { "@type": "GeoCoordinates", latitude: Number(Number(i.lat).toFixed(4)), longitude: Number(Number(i.lon).toFixed(4)) } } : {}) } },
+  ];
+  return { html: page({ title: t.title, shortTitle: t.short, path, body, description: desc, jsonld }) };
 }
 
 // ---------- parish ----------
@@ -357,6 +397,6 @@ export async function parishOverview(parish: string) {
   ${panel({ kicker: "The basics", title: `${name} in three numbers`, body: (b.length ? basics(b) + BASICS_HOW : `<p>No reports from these sources are recorded for this parish in the years loaded here.</p>`) + `<p class="note">Before reading: release figures are the facilities' own reports; calls to the National Response Center are unchecked first reports; an enforcement action is not a court ruling. <a href="/about#interpret">More on reading these records</a>.</p>` })}
   ${panel({ id: "map", kicker: "Where", title: `Where the facilities are in ${name}`, sub: `Each dot is a plant that files chemical release reports. Click a dot for its records, or a neighboring parish to move there.`, body: await mapFor(parish) })}
   ${panel({ id: "measures", kicker: "Year by year", title: `Every measure for ${name}, in charts`, sub: `The same measures as on <a href="/numbers#measures">the numbers in detail</a>, for ${esc(name)} only.`, body: measuresTable(ms) })}
-  ${top.length ? panel({ id: "facilities", kicker: "Facilities", title: `Plants in ${name} that file chemical release reports`, sub: "In alphabetical order, with the years they filed. This is a directory, not a ranking. Open one to see what it reported.", body: `<ul class="cols2">${top.map((r: any) => `<li><a href="${esc(facilityPath(r.trifd, r.facility_name))}">${esc(softCase(r.facility_name))}</a> <span class="note">${r.first_year === r.last_year ? r.first_year : `${r.first_year}–${r.last_year}`}</span></li>`).join("")}</ul>` }) : ""}
+  ${top.length ? panel({ id: "facilities", kicker: "Facilities", title: `Plants in ${name} that file chemical release reports`, sub: "In alphabetical order, with the years they filed. This is a directory, not a ranking. Open one to see what it reported.", body: `<ul class="cols2">${top.map((r: any) => `<li><a href="${esc(facilityPath(r.trifd, r.facility_name))}">${esc(softCase(r.facility_name))}</a> <span class="note">${r.city ? esc(town(r.city)) + " · " : ""}${r.first_year === r.last_year ? r.first_year : `${r.first_year}–${r.last_year}`}</span></li>`).join("")}</ul>` }) : ""}
   ${inc.length ? panel({ kicker: `Toxics Release Inventory · ${hi}`, title: `Reported increases in releases to water, ${hi - 1} to ${hi}`, sub: `As reported by the facilities. Changes from year to year can reflect changes in a facility's production, estimation method or reporting, not only in releases.`, body: increaseList(inc, "water", lo) }) : ""}`;
 }
