@@ -6,6 +6,7 @@ import { columns, type Pt } from "./charts.ts";
 import { whatIs, term, LOL_SRC } from "./explain.ts";
 import { esc, softCase, PARISH_LABEL, slugify, fmtNum } from "./format.ts";
 import { facilityPath } from "./bigpicture.ts";
+import { chemicalFilterSection, hasFilterRow, FILTERS_PATH, normCas } from "./filters.ts";
 
 let idx: { at: number; rows: any[] } | null = null;
 async function index() { if (!idx || Date.now() - idx.at > 3600_000) idx = { at: Date.now(), rows: await db.chemicalIndex() }; return idx.rows; }
@@ -14,7 +15,7 @@ const flagsOf = (r: any) => [r.carcinogen ? term("carcinogen-flag", "TRI carcino
 
 export async function chemicalsIndexPage() {
   const rows = await index(); const hi = Math.max(0, ...rows.map((r: any) => Number(r.last_year) || 0));
-  const body = `<h1>Chemicals</h1><p class="lead">Every chemical that facilities in the eleven river parishes reported to EPA's Toxics Release Inventory in the years loaded on this site, in alphabetical order. Open a chemical to see what it is, which plants reported it and how much.</p>${whatIs("tri")}
+  const body = `<h1>Chemicals</h1><p class="lead">Every chemical that facilities in the eleven river parishes reported to EPA's Toxics Release Inventory in the years loaded on this site, in alphabetical order. Open a chemical to see what it is, which plants reported it and how much. For what home water filter certifications and air cleaner ratings cover, see the <a href="${FILTERS_PATH}">filters guide</a>.</p>${whatIs("tri")}
   <table><thead><tr><th>Chemical</th><th class="n">Facilities reporting (all years)</th><th class="n">Air and water, ${hi} (lb)</th><th>Years reported</th><th>TRI flags</th></tr></thead><tbody>
   ${rows.map((r: any) => `<tr><td><a href="${chemicalPath(r.chemical)}">${esc(r.chemical)}</a></td><td class="n">${fmtNum(r.facilities, 0)}</td><td class="n">${r.aw_latest === null ? "–" : fmtNum(r.aw_latest, 0)}</td><td>${r.first_year === r.last_year ? r.first_year : `${r.first_year}–${r.last_year}`}</td><td class="note">${flagsOf(r)}</td></tr>`).join("")}</tbody></table>
   <p class="note">${rows.length} chemicals. Pounds are the facilities' own reported figures, compiled by EPA. A dash means no form in pounds for ${hi}. Flags are fields in EPA's TRI data that describe the chemical's classification, not the effect of any release.</p>`;
@@ -41,10 +42,11 @@ export async function chemicalPage(slug: string): Promise<string | null> {
   <table><thead><tr><th>Facility</th><th>Parish</th><th class="n">Latest year</th><th class="n">Air</th><th class="n">Water</th></tr></thead><tbody>
   ${d.facs.map((f: any) => { const u = String(f.unit || "Pounds").toLowerCase().startsWith("gram") ? " g" : " lb";
     return `<tr><td><a href="${facilityPath(f.trifd, f.facility_name)}">${esc(softCase(f.facility_name))}</a></td><td>${esc(PARISH_LABEL(f.parish).replace(" Parish", ""))}</td><td class="n"><a href="${esc(recordPath("tri", f.doc_ctrl_num, [softCase(f.facility_name), name, String(f.year)]))}">${f.year}</a></td><td class="n">${fmtNum(f.air, 0)}${u}</td><td class="n">${fmtNum(f.water, 0)}${u}</td></tr>`; }).join("")}</tbody></table>
+  ${chemicalFilterSection(name, d.info.cas)}
   ${rqBlock(d.rq as any[], name)}
   <h2>About this chemical</h2><p>For what ${esc(name)} is, how it is used, and what health agencies say about it, see the U.S. Agency for Toxic Substances and Disease Registry's <a href="https://wwwn.cdc.gov/TSP/ToxFAQs/ToxFAQsLanding.aspx" rel="nofollow">ToxFAQs</a> and EPA's <a href="https://iris.epa.gov/AtoZ/" rel="nofollow">IRIS assessments</a>, where one exists. Pounds released, by themselves, do not show the concentration of a chemical in air or water, or anyone's exposure.</p>`;
   return page({ title: `${name}: releases reported in the Louisiana river parishes (EPA TRI)`, shortTitle: clip(name, 30) + ": releases in the river parishes", path: chemicalPath(name), body,
-    description: `Pounds of ${name} that facilities in the Louisiana river parishes reported releasing to air, water and land each year, from the EPA Toxics Release Inventory, with the facilities that reported it.` });
+    description: `Pounds of ${name} that facilities in the Louisiana river parishes reported releasing to air, water and land each year, from the EPA Toxics Release Inventory, with the facilities that reported it.${hasFilterRow(name, d.info.cas) ? " Also: the federal drinking water limit and filter certifications." : ""}` });
 }
 // EPA's List of Lists entries for the chemical's CAS number. Shown as listed; never compared with the yearly TRI totals.
 function rqBlock(rq: any[], name: string) {
@@ -56,3 +58,9 @@ function rqBlock(rq: any[], name: string) {
   <p class="note">A reportable quantity is the amount which, if released within 24 hours, must be reported to the National Response Center and to state and local officials. A threshold quantity is the amount kept on site that requires a risk management plan. These are reporting triggers, not safety or health levels, and they apply to a single release or to amounts on hand, so they cannot be compared with the yearly TRI totals above. Source: <a href="${LOL_SRC.url}" rel="nofollow">${LOL_SRC.label}</a>${rq[0].version ? `, version of ${esc(rq[0].version)}` : ""}; the official lists are in the regulations (40 CFR 302.4, 40 CFR 355, 40 CFR 68).</p>`;
 }
 export async function chemicalSlugs() { return (await index()).map((r: any) => chemicalPath(r.chemical)); }
+// Lowercased chemical name and normalized CAS -> chemical page path, for linking from the filters guide.
+export async function chemLinkMap() {
+  const m = new Map<string, string>();
+  for (const r of await index()) { m.set(String(r.chemical).toLowerCase(), chemicalPath(r.chemical)); if (r.cas) m.set(normCas(String(r.cas)), chemicalPath(r.chemical)); }
+  return m;
+}

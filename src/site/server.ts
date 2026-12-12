@@ -7,7 +7,8 @@ import { contactBody, handleContact } from "./contact.ts";
 import { page, feedList, filtersForm, notableToggle, pager, triPage, echoPage, nrcPage, recordPath, INDEXING, INDEX_TOPICS, TOPIC_PATHS, indexable, SITE, SOURCE_LABEL, CF_BEACON } from "./render.ts";
 import * as bp from "./bigpicture.ts";
 import { dowPage, regionPage, DOW_PATH, REGION_PATH } from "./topics.ts";
-import { chemicalsIndexPage, chemicalPage, chemicalSlugs } from "./chemicals.ts";
+import { chemicalsIndexPage, chemicalPage, chemicalSlugs, chemLinkMap } from "./chemicals.ts";
+import { filtersGuidePage, dioxaneFilterPage, FILTERS_PATH, DIOXANE_FILTER_PATH } from "./filters.ts";
 import { glossaryBody } from "./explain.ts";
 import { nearPage } from "./near.ts";
 import { esc, PARISH_LABEL, parishSlug, slugParish, fmtNum, fmtMoney, fmtDate, softCase, isoDate } from "./format.ts";
@@ -73,7 +74,7 @@ async function route(req: Request): Promise<Response> {
   if (path === "/sitemap.xml") {
     if (!INDEXING) return new Response("", { status: 404 });
     const ids = await db.sitemapIds();
-    const urls = ["/", ...TOPIC_PATHS, "/records", "/numbers", "/facilities", "/parishes", "/chemicals", "/glossary", "/near", "/about", "/contact", ...(await chemicalSlugs()), ...(await db.facilityIdsForSitemap()).map((r: any) => bp.facilityPath(r.trifd, r.n)), ...(await db.scopeParishes()).map(p => `/parishes/${parishSlug(p)}`),
+    const urls = ["/", ...TOPIC_PATHS, "/records", "/numbers", "/facilities", "/parishes", "/chemicals", FILTERS_PATH, DIOXANE_FILTER_PATH, "/glossary", "/near", "/about", "/contact", ...(await chemicalSlugs()), ...(await db.facilityIdsForSitemap()).map((r: any) => bp.facilityPath(r.trifd, r.n)), ...(await db.scopeParishes()).map(p => `/parishes/${parishSlug(p)}`),
       ...ids.map((r: any) => r.kind === "tri" ? recordPath("tri", r.rid, [softCase(r.s), r.a, r.e]) : r.kind === "echo" ? recordPath("echo", r.rid, [softCase(r.s), r.a, r.e]) : recordPath("nrc", r.rid, [r.a, r.s, r.e]))];
     return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.slice(0, 50000).map(x => `<url><loc>${esc(BASE + x)}</loc></url>`).join("")}</urlset>`, { headers: headers("application/xml") });
   }
@@ -94,6 +95,8 @@ async function route(req: Request): Promise<Response> {
   if (path === "/numbers") return html(await bp.numbersPage());
   if (path === "/facilities") return html(await bp.facilities(u));
   if (path === "/chemicals") return html(await chemicalsIndexPage());
+  if (path === FILTERS_PATH) return html(filtersGuidePage(await chemLinkMap()));
+  if (path === DIOXANE_FILTER_PATH) return html(dioxaneFilterPage(DOW_PATH, REGION_PATH));
   if (path === "/near") return html(await nearPage(u));
   const cm = /^\/chemicals\/([a-z0-9-]+)$/.exec(path);
   if (cm) { const h = await chemicalPage(cm[1]); return h ? html(h) : notFound(); }

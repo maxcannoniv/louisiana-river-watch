@@ -43,4 +43,6 @@ Records are stored as the source states them. Labels such as "company-reported" 
 - `CF_BEACON_TOKEN` (optional) adds the cookie-free Cloudflare Web Analytics beacon to every page and switches the About privacy line to say so. Unset = no analytics.
 - NRC free-text descriptions are never shown (they can hold personal names).
 
+Filter pages (`src/site/filters.ts`): `/filters` guide, `/1-4-dioxane-water-filters`, and a "Home water and air filters" section on each chemical page, fed by the checked `ROWS` table (keyed by CAS). Add a chemical only after its claims are confirmed in the fact-check sheet; update `CHECKED` on each quarterly recheck.
+
 Local check with sample data: run the smoke test, then `psql -f test/site-seed.sql`, then `bun run site`.
