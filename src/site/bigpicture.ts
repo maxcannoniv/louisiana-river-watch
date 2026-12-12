@@ -2,7 +2,7 @@
 // with the method stated beside it. Words stay neutral: "reported", "listed", never judgment.
 import { BASELINE_YEAR } from "../baseline.ts";
 import * as db from "./db.ts";
-import { page, feedList, recordPath, SITE, TRI_CONTEXT, clip, BASE, type Loaded } from "./render.ts";
+import { page, feedList, recordPath, SITE, TRI_CONTEXT, clip, BASE, SRC as SRC_LD, type Loaded } from "./render.ts";
 import { columns, spark, meter, type Pt } from "./charts.ts";
 import { riverMap, type MapPt } from "./map.ts";
 import { recordPath as recPath } from "./render.ts";
@@ -383,13 +383,66 @@ export async function facilityPage(trifd: string, reqPath: string, loaded?: Load
       about: { "@type": "Place", name, ...(aka.length ? { alternateName: aka.map(a => a.name) } : {}),
         address: { "@type": "PostalAddress", ...(twn ? { addressLocality: twn } : {}), addressRegion: "LA", addressCountry: "US" },
         ...(i.lat && i.lon ? { geo: { "@type": "GeoCoordinates", latitude: Number(Number(i.lat).toFixed(4)), longitude: Number(Number(i.lon).toFixed(4)) } } : {}) } },
+    // The page's tables are a small dataset compiled from EPA records; the source datasets are named in isBasedOn.
+    { "@context": "https://schema.org", "@type": "Dataset", name: `${name}${twn ? `, ${twn}, LA` : ""}: chemical releases reported to EPA${i.frs_id ? " and enforcement listings" : ""}, ${lo}–${hi}`,
+      description: `Yearly chemical releases that ${name}${twn ? ` in ${twn}` : ""}, ${parish}, Louisiana, reported to the EPA Toxics Release Inventory for ${lo}–${hi}, by chemical, in the facility's own figures${i.frs_id ? `, with enforcement actions, inspections and permit-limit reports listed for the facility in EPA ECHO` : ""}. Compiled from public government records; each record links to its source.`,
+      url: BASE + path, temporalCoverage: `${lo}/${i.frs_id ? new Date().getUTCFullYear() : hi}`, isAccessibleForFree: true, inLanguage: "en-US",
+      spatialCoverage: { "@type": "Place", name: `${name}${twn ? `, ${twn}` : ""}, ${parish}, Louisiana`, ...(i.lat && i.lon ? { geo: { "@type": "GeoCoordinates", latitude: Number(Number(i.lat).toFixed(4)), longitude: Number(Number(i.lon).toFixed(4)) } } : {}) },
+      variableMeasured: ["Chemical releases to air reported to EPA TRI (pounds)", "Chemical releases to water reported to EPA TRI (pounds)", ...(i.frs_id ? ["Enforcement actions listed in EPA ECHO", "Inspections listed in EPA ECHO"] : [])],
+      keywords: [name, ...aka.map(a => a.name), twn, parish, "Toxics Release Inventory", ...(i.frs_id ? ["EPA ECHO"] : [])].filter(Boolean),
+      isBasedOn: SOURCE_DATASETS.slice(0, i.frs_id ? 2 : 1), creator: { "@type": "Organization", name: SITE, url: BASE + "/" } },
   ];
   return { html: page({ title: t.title, shortTitle: t.short, path, body, description: desc, jsonld }) };
 }
 
 // ---------- parish ----------
-export async function parishOverview(parish: string) {
-  const [tri, inc, top, ms] = await Promise.all([db.triTrend(parish), db.topIncreases(5, parish, "water"), db.facilityDirectory(parish), db.measures(parish)]);
+// Title, description, heading, intro and structured data for a parish page. People search "[parish] pollution" and
+// "[parish] chemical plants", so those words lead; every figure is a source's own and says whose it is.
+export function parishTitle(name: string): { title: string; short: string } {
+  const title = `${name}, Louisiana: chemical plants and pollution records`;
+  const short = [`${name} chemical plants and pollution records`, `${name}: chemical plants, pollution records`, `${name} plants and pollution records`, `${name} pollution records`].find(x => x.length <= 60) ?? clip(name, 60);
+  return { title, short };
+}
+function parishHead(parish: string, top: any[], ms: { tri: any[]; echo: any[] }) {
+  const name = PARISH_LABEL(parish), slug = parishSlug(parish), path = `/parishes/${slug}`;
+  const tri = ms.tri as any[]; const lo = Number(tri[0]?.year ?? 0), hi = Number(tri.at(-1)?.year ?? 0);
+  const latest = top.filter((r: any) => Number(r.last_year) === hi);
+  const last = tri.at(-1), aw = last ? (Number(last.air) || 0) + (Number(last.water) || 0) : 0;
+  // Towns with the most reporting plants first (a count of plants, not a ranking of plants), alphabetical within a tie.
+  const tc = new Map<string, number>(); for (const r of latest) { const t = town(r.city); if (t) tc.set(t, (tc.get(t) || 0) + 1); }
+  const towns = [...tc].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([t]) => t);
+  const townList = (ts: string[]) => ts.length <= 1 ? ts.join("") : `${ts.slice(0, -1).join(", ")}${ts.length > 2 ? "," : ""} and ${ts.at(-1)}`;
+  const tShown = towns.slice(0, 8);
+  const formal = (ms.echo as any[]).reduce((a, r) => a + (Number(r.formal) || 0), 0), eLo = Number(ms.echo[0]?.year ?? 0);
+  const t = parishTitle(name);
+  const lead = hi ? `<p class="lead">For ${hi}, ${plural(latest.length, "plant", "plants")} in ${esc(name)}${tShown.length ? `, in ${esc(townList(tShown.length < towns.length ? [...tShown, "other towns"] : tShown))},` : ""} filed yearly chemical release reports with EPA${aw ? `, ${latest.length === 1 ? "" : "together "}reporting <b>${lb(aw)}</b> released to the air and water` : ""}. ${latest.length === 1 ? "Those are the plant's own figures" : "Those are the plants' own figures"}, published in EPA's Toxics Release Inventory.${top.length > latest.length ? ` ${plural(top.length, "plant has", "plants have")} filed at least once since ${lo}.` : ""}</p>
+    <p class="lead">This page puts the public pollution records for the parish in one place: what each plant reported releasing, calls to the National Response Center about possible oil or chemical releases, and enforcement actions listed by EPA and the state, each linked to its government source.</p>`
+    : `<p class="lead">Public pollution records for ${esc(name)}: chemical release reports filed with EPA, calls to the National Response Center about possible oil or chemical releases, and enforcement actions listed by EPA and the state, each linked to its government source.</p>`;
+  const desc = hi ? `${name}, Louisiana: ${plural(latest.length, "plant", "plants")} filed EPA chemical release reports for ${hi}${aw ? `, reporting ${lb(aw)} to air and water (their own figures)` : ""}. Plant list, yearly pollution records${formal ? ` and ${plural(formal, "enforcement action", "enforcement actions")} listed since ${eLo}` : ""}, with sources.`
+    : `Chemical release reports, National Response Center reports and enforcement listings for ${name}, Louisiana, from government sources.`;
+  const area = { "@type": "AdministrativeArea", name: `${name}, Louisiana`, containedInPlace: { "@type": "State", name: "Louisiana" } };
+  const jsonld = [
+    { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Parishes", item: BASE + "/parishes" }, { "@type": "ListItem", position: 2, name, item: BASE + path }] },
+    { "@context": "https://schema.org", "@type": "WebPage", name: t.title, url: BASE + path, description: desc, inLanguage: "en-US", isPartOf: { "@type": "WebSite", name: SITE, url: BASE + "/" }, about: area,
+      ...(top.length ? { mentions: top.slice(0, 60).map((r: any) => ({ "@type": "Place", name: softCase(r.facility_name), url: BASE + facilityPath(r.trifd, r.facility_name) })) } : {}) },
+    ...(hi ? [{ "@context": "https://schema.org", "@type": "Dataset", name: `${name}, Louisiana: reported chemical releases, incident reports and enforcement listings, ${lo}–${hi}`,
+      description: `Yearly totals for ${name}, Louisiana, compiled from public government records: chemical releases reported by facilities to the EPA Toxics Release Inventory (facility-reported figures), initial reports to the National Response Center, and enforcement actions listed in EPA ECHO. Each record links to its source.`,
+      url: BASE + path, temporalCoverage: `${lo}/${new Date().getUTCFullYear()}`, spatialCoverage: area, isAccessibleForFree: true, inLanguage: "en-US",
+      variableMeasured: ["Chemical releases to air reported to EPA TRI (pounds)", "Chemical releases to water reported to EPA TRI (pounds)", "Reports to the National Response Center", "Formal enforcement actions listed in EPA ECHO"],
+      isBasedOn: SOURCE_DATASETS, creator: { "@type": "Organization", name: SITE, url: BASE + "/" } }] : []),
+  ];
+  return { title: t.title, short: t.short, desc, lead, jsonld, h1: `${esc(name)}: chemical plants and pollution records` };
+}
+// The government datasets the site's figures come from, for Dataset structured data.
+const SOURCE_DATASETS = [SRC_LD.tri, SRC_LD.echo, SRC_LD.nrc];
+
+export async function parishPage(parish: string) {
+  const [top, ms] = await Promise.all([db.facilityDirectory(parish), db.measures(parish)]);
+  return { overview: await parishOverview(parish, { top, ms }), ...parishHead(parish, top as any[], ms as any) };
+}
+export async function parishOverview(parish: string, pre?: { top: any; ms: any }) {
+  const [tri, inc, top, ms] = await Promise.all([db.triTrend(parish), db.topIncreases(5, parish, "water"), pre?.top ?? db.facilityDirectory(parish), pre?.ms ?? db.measures(parish)]);
   const lo = Number(tri[0]?.year ?? 2020), hi = Number(tri.at(-1)?.year ?? lo);
   const name = PARISH_LABEL(parish), slug = parishSlug(parish);
   const b = areaBasics(ms, name, { tri: ["#facilities", "See the facilities"], nrc: [`/records?source=nrc&parish=${slug}`, "See the reports"], echo: [`/records?source=echo&parish=${slug}`, "See the actions"] });
