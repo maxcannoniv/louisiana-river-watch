@@ -40,7 +40,7 @@ type Row = { label: string; cas: string[]; names: string[]; mcl: string | null; 
 const NO_MCL_NOTE = "States may set their own limits, and having no federal limit does not mean a chemical is harmless.";
 export const ROWS: Row[] = [
   { label: "1,4-Dioxane", cas: ["123-91-1"], names: ["1,4-dioxane"], mcl: null, nsf: [],
-    nsfNote: `Health Canada and New Jersey's Department of Environmental Protection both say no home water treatment unit is certified to reduce 1,4-dioxane (${a(SRC.hc, "Health Canada")}, ${a(SRC.njdep, "NJ DEP")}).`,
+    nsfNote: `Health Canada and New Jersey's Department of Environmental Protection have reported that, when they published their guidance, no home water treatment unit was certified to reduce 1,4-dioxane, and NSF's listings showed no such claim as of ${CHECKED_TEXT}. Certifications can change (${a(SRC.hc, "Health Canada")}, ${a(SRC.njdep, "NJ DEP")}).`,
     notes: [`More on what agencies say about reverse osmosis, carbon and boiling: <a href="${DIOXANE_FILTER_PATH}">Do water filters remove 1,4-dioxane?</a>`] },
   { label: "Benzene", cas: ["71-43-2"], names: ["benzene"], mcl: "5 micrograms per liter (parts per billion)", nsf: ["NSF/ANSI 53"], air: "volatile" },
   { label: "1,2-Dichloroethane", cas: ["107-06-2"], names: ["1,2-dichloroethane"], mcl: "5 micrograms per liter", nsf: ["NSF/ANSI 53", "NSF/ANSI 58"] },
@@ -102,7 +102,7 @@ export function chemicalFilterSection(name: string, cas?: string | null): string
   <p><strong>Water filter certifications.</strong> ${nsfLine(name, r)}</p>
   ${r.air ? `<p><strong>Air cleaners.</strong> ${airLine(name, r.air)}</p>` : ""}
   ${(r.notes || []).map(n => `<p>${n}</p>`).join("")}
-  <p class="note">These lines describe certifications and federal limits, not the level of ${esc(low(name))} in any home's water or air; the release figures above do not show that either. Public water systems send customers a yearly water quality report listing regulated contaminants found (${a(SRC.ccr, "EPA")}). ${NOT_ADVICE} More: <a href="${FILTERS_PATH}">water and air filter certifications, explained</a>.</p>`;
+  <p class="note">These lines describe certifications and federal limits, not the level of ${esc(low(name))} in any home's water or air; the release figures above do not show that either, and they do not show whether anyone's health has been affected. Public water systems send customers a yearly water quality report listing regulated contaminants found (${a(SRC.ccr, "EPA")}). ${NOT_ADVICE} More: <a href="${FILTERS_PATH}">water and air filter certifications, explained</a>.</p>`;
 }
 export const hasFilterRow = (name: string, cas?: string | null) => !!filterRow(name, cas);
 
@@ -155,7 +155,7 @@ export function filtersGuidePage(chemLinks: Map<string, string>): string {
   <p>EPA also says no air cleaner or filter will remove all pollutants in a home, and that reducing sources and ventilating with clean outdoor air are the most effective steps (${a(SRC.airGuide, "EPA")}).</p>
 
   <h2>What a filter label cannot tell you</h2>
-  <div class="box"><p>Certifications describe what a device did in a test. They do not tell you what is in your own water or air. The release figures on this site do not either: EPA says Toxics Release Inventory data alone do not show whether, or how much, anyone is exposed (${a(SRC.triFactors, "EPA, 2025")}). For public water, the water system's yearly Consumer Confidence Report lists regulated contaminants found in its water (${a(SRC.ccr, "EPA")}).</p><p>${NOT_ADVICE} River Watch does not recommend or review products.</p></div>
+  <div class="box"><p>Certifications describe what a device did in a test. They do not tell you what is in your own water or air. The release figures on this site do not either: EPA says Toxics Release Inventory data alone do not show whether, or how much, anyone is exposed (${a(SRC.triFactors, "EPA, 2025")}). Whether any release reported on this site has affected anyone's health is not known. For public water, the water system's yearly Consumer Confidence Report lists regulated contaminants found in its water (${a(SRC.ccr, "EPA")}).</p><p>${NOT_ADVICE} River Watch does not recommend or review products.</p></div>
 
   <h2>Sources</h2><ul>
   <li>${a(SRC.epaGuide, "EPA, Home Water Treatment guide (November 2024)")}</li>
@@ -179,12 +179,12 @@ export function filtersGuidePage(chemLinks: Map<string, string>): string {
 // ---------- 1,4-dioxane filter page ----------
 export function dioxaneFilterPage(dowPath: string, regionPath: string): string {
   const title = "Do water filters remove 1,4-dioxane? What agencies say";
-  const desc = "No home water filter is certified to remove 1,4-dioxane, according to Health Canada and New Jersey's environmental agency. What they and researchers say about reverse osmosis, carbon and boiling, with sources.";
+  const desc = "What Health Canada, New Jersey's environmental agency and researchers have said about home water filters and 1,4-dioxane: certification, reverse osmosis, carbon and boiling, with sources. Not health advice.";
   const body = `<h1>Do water filters remove 1,4-dioxane? What agencies say</h1>
-  <p class="lead">No home water filter is certified to reduce 1,4-dioxane, according to Health Canada and New Jersey's Department of Environmental Protection. Health Canada says reverse osmosis at the tap may remove it and ordinary carbon filtration removes it poorly. Boiling does not remove it. There is no federal drinking water limit for it. Last checked ${CHECKED_TEXT}.</p>
+  <p class="lead">Health Canada and New Jersey's Department of Environmental Protection have reported that, when they published their guidance, no home water filter was certified to reduce 1,4-dioxane, and NSF's listings showed no such claim when River Watch checked. Health Canada says reverse osmosis at the tap may remove it, while ordinary carbon filtration removes it poorly at utility scale. New Jersey's agency says boiling does not remove it. There is no federal drinking water limit for it. Whether the releases reported in the river parishes have affected anyone's health is not known. Last checked ${CHECKED_TEXT}.</p>
 
   <h2>Is any home filter certified for 1,4-dioxane?</h2>
-  <p>No. Health Canada says "there are no certified residential treatment units for the reduction of 1,4-dioxane," and that 1,4-dioxane is not included in the performance requirements of the NSF/ANSI standards (${a(SRC.hc, "Health Canada")}). New Jersey's Department of Environmental Protection says no home water treatment devices have been certified for its removal by NSF or UL (${a(SRC.njdep, "NJ DEP, 2021")}). NSF's list of reduction claims also has no 1,4-dioxane entry as of ${CHECKED_TEXT} (${a(SRC.nsf, "NSF listings")}).</p>
+  <p>None had been certified when these agencies published their guidance. Health Canada says "there are no certified residential treatment units for the reduction of 1,4-dioxane," and that 1,4-dioxane is not included in the performance requirements of the NSF/ANSI standards (${a(SRC.hc, "Health Canada")}). New Jersey's Department of Environmental Protection says no home water treatment devices have been certified for its removal by NSF or UL (${a(SRC.njdep, "NJ DEP, 2021")}). NSF's list of reduction claims also had no 1,4-dioxane entry as of ${CHECKED_TEXT}. These statements can change as products are tested, so check NSF's listings for the current position (${a(SRC.nsf, "NSF listings")}).</p>
 
   <h2>What do agencies say about reverse osmosis and carbon filters?</h2>
   <ul><li><strong>Reverse osmosis at the tap:</strong> Health Canada says available data suggest 1,4-dioxane "may be effectively removed by reverse osmosis at the point of use." It still suggests units certified to NSF/ANSI 58, for material safety; that certification is not a 1,4-dioxane reduction claim (${a(SRC.hc, "Health Canada")}).</li>
@@ -192,7 +192,7 @@ export function dioxaneFilterPage(dowPath: string, regionPath: string): string {
   <li><strong>Home options compared by researchers:</strong> Yale's Superfund Research Center rates under-sink reverse osmosis the best current home option, pitcher and faucet carbon filters as partial removal that declines over the filter's life, and whole-house filters as not removing it below EPA's health advisory level (${a(SRC.yale, "Yale Superfund Research Center")}). This is a university comparison, not a certification.</li></ul>
 
   <h2>Does boiling water remove 1,4-dioxane?</h2>
-  <p>No. New Jersey's Department of Environmental Protection says 1,4-dioxane "is not removed from water by boiling" (${a(SRC.njdep, "NJ DEP")}).</p>
+  <p>New Jersey's Department of Environmental Protection says 1,4-dioxane "is not removed from water by boiling" (${a(SRC.njdep, "NJ DEP")}).</p>
 
   <h2>Is there a drinking water limit for 1,4-dioxane?</h2>
   <ul><li><strong>United States:</strong> EPA has no maximum contaminant level (MCL) for 1,4-dioxane (${a(SRC.npdwr, "EPA's list of regulated contaminants")}).</li>
@@ -201,7 +201,7 @@ export function dioxaneFilterPage(dowPath: string, regionPath: string): string {
 
   <h2>What about the releases reported in the river parishes?</h2>
   <p>Facilities in the Louisiana river parishes report 1,4-dioxane releases to EPA's Toxics Release Inventory. See <a href="${regionPath}">all river-parish 1,4-dioxane reports</a> and <a href="${dowPath}">the Union Carbide (Dow) Hahnville plant's records</a>.</p>
-  <div class="box"><p>Reported release quantities do not show the concentration of 1,4-dioxane in anyone's tap water or air, or whether anyone was exposed (${a(SRC.triFactors, "EPA, 2025")}). River Watch has not yet searched state drinking water records for 1,4-dioxane. Public water systems send customers a yearly water quality report listing regulated contaminants found (${a(SRC.ccr, "EPA")}); because 1,4-dioxane has no federal MCL, it may not appear there.</p><p>${NOT_ADVICE} River Watch does not recommend or review products.</p></div>
+  <div class="box"><p><strong>Health effects are not known.</strong> Whether the 1,4-dioxane releases reported in the river parishes have affected anyone's health has not been established. Reported release quantities do not show the concentration of 1,4-dioxane in anyone's tap water or air, or whether anyone was exposed (${a(SRC.triFactors, "EPA, 2025")}). River Watch has not yet searched state drinking water records for 1,4-dioxane. Public water systems send customers a yearly water quality report listing regulated contaminants found (${a(SRC.ccr, "EPA")}); because 1,4-dioxane has no federal MCL, it may not appear there.</p><p>${NOT_ADVICE} River Watch does not recommend or review products.</p></div>
   <p>For other chemicals, and for air cleaners: <a href="${FILTERS_PATH}">water and air filter certifications, explained</a>.</p>
 
   <h2>Sources</h2><ul>
