@@ -103,16 +103,17 @@ async function route(req: Request): Promise<Response> {
 
   if (path === "/parishes") {
     const list = (await lookups()).list;
-    return html(page({ title: "River parishes", path, description: "Records by parish along the lower Mississippi River in Louisiana.",
-      body: `<h1>River parishes</h1><p>Records for each parish along the Mississippi River from East Baton Rouge to Plaquemines.</p><div class="grid">${list.map(p => `<a href="/parishes/${parishSlug(p)}">${esc(PARISH_LABEL(p))}</a>`).join("")}</div>` }));
+    return html(page({ title: "Louisiana river parishes: chemical plants and pollution records", shortTitle: "River parishes: chemical plants and pollution records", fullTitle: true, path,
+      description: "Chemical plants, reported chemical releases, incident reports and enforcement listings for each parish along the Mississippi River in Louisiana, from government records.",
+      body: `<h1>River parishes: chemical plants and pollution records</h1><p>Pick a parish to see the plants there that file chemical release reports with EPA, what they reported, calls to the National Response Center and enforcement listings, for each parish along the Mississippi River from East Baton Rouge to Plaquemines.</p><div class="grid">${list.map(p => `<a href="/parishes/${parishSlug(p)}">${esc(PARISH_LABEL(p))}</a>`).join("")}</div>` }));
   }
   let m = /^\/parishes\/([a-z-]+)$/.exec(path);
   if (m) {
     const parish = slugParish(m[1]); if (!(await lookups()).list.includes(parish)) return notFound();
     const base = `/parishes/${m[1]}`;
-    const [{ f, rows, total, form }, overview] = await Promise.all([feedFor(u, base, parish), bp.parishOverview(parish)]);
-    return html(page({ title: `${PARISH_LABEL(parish)}: environmental records`, path: base, description: `Reported chemical releases, incident reports and enforcement listings for ${PARISH_LABEL(parish)}, Louisiana, by year, from EPA and National Response Center records.`,
-      body: `<div class="crumb"><a href="/parishes">Parishes</a></div><h1>${esc(PARISH_LABEL(parish))}</h1><p class="lead">What plants in ${esc(PARISH_LABEL(parish))} reported releasing, the calls made about possible oil or chemical releases, and the enforcement actions agencies listed, from public government records.</p>${overview}<section class="panel"><div class="kicker">Records</div><h2>Every record for this parish</h2><p class="sub">Newest first. Search or filter, and open any record for a plain summary and a link to the source.</p>${notableToggle(f, base)}${form}${feedList(rows)}${pager(f, total, base)}</section>` }));
+    const [{ f, rows, total, form }, pp] = await Promise.all([feedFor(u, base, parish), bp.parishPage(parish)]);
+    return html(page({ title: pp.title, shortTitle: pp.short, fullTitle: true, path: base, description: pp.desc, jsonld: pp.jsonld,
+      body: `<div class="crumb"><a href="/parishes">Parishes</a> › ${esc(PARISH_LABEL(parish))}</div><h1>${pp.h1}</h1>${pp.lead}${pp.overview}<section class="panel"><div class="kicker">Records</div><h2>Every record for this parish</h2><p class="sub">Newest first. Search or filter, and open any record for a plain summary and a link to the source.</p>${notableToggle(f, base)}${form}${feedList(rows)}${pager(f, total, base)}</section>` }));
   }
 
   m = /^\/records\/(tri|echo|nrc)\/([0-9a-f]+)(?:-[a-z0-9-]*)?$/.exec(path);
