@@ -1,39 +1,42 @@
-// Map of the eleven river parishes, drawn by the site itself from public boundary data (no outside map service,
+// Maps of the parishes this site covers, one per area (scope.ts), drawn by the site itself from public boundary data (no outside map service,
 // so no third-party requests or cookies). Every dot is the same size: sizing by pounds would make the map a ranking.
 // Facilities are TRI facilities at the location their TRI forms list; NRC reports sit where the caller placed them.
-import { BOX, PARISH_PATHS, PARISH_LABEL_AT, RIVER_PATH, LA_ZIPS } from "./geodata.ts";
+import { MAPS, LA_ZIPS, type Box } from "./geodata.ts";
 import { esc, PARISH_LABEL, parishSlug } from "./format.ts";
+import { AREAS, areaOf } from "../scope.ts";
 
 export type MapPt = { lat: number; lon: number; kind: "fac" | "nrc"; label: string; href: string };
-export const project = (lat: number, lon: number): [number, number] =>
-  [(lon - BOX.lon0) / (BOX.lon1 - BOX.lon0) * BOX.W, (BOX.lat1 - lat) / (BOX.lat1 - BOX.lat0) * BOX.H];
-const inBox = (p: MapPt) => p.lat >= BOX.lat0 && p.lat <= BOX.lat1 && p.lon >= BOX.lon0 && p.lon <= BOX.lon1;
+export const project = (box: Box, lat: number, lon: number): [number, number] =>
+  [(lon - box.lon0) / (box.lon1 - box.lon0) * box.W, (box.lat1 - lat) / (box.lat1 - box.lat0) * box.H];
+const inBox = (box: Box) => (p: MapPt) => p.lat >= box.lat0 && p.lat <= box.lat1 && p.lon >= box.lon0 && p.lon <= box.lon1;
 
 function bbox(d: string) { const n = [...d.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map(m => [Number(m[1]), Number(m[2])]);
   const xs = n.map(p => p[0]), ys = n.map(p => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; }
 
-export function riverMap(o: { parish?: string; points: MapPt[]; nrcYear?: string; id?: string }) {
+export function riverMap(o: { parish?: string; area?: string; points: MapPt[]; nrcYear?: string; id?: string }) {
+  const areaKey = areaOf(o.parish)?.key ?? o.area ?? AREAS[0].key; const M = MAPS[areaKey]; const BOX = M.box, PARISH_PATHS = M.paths;
+  const areaName = AREAS.find(a => a.key === areaKey)?.name ?? "";
   let vb = [0, 0, BOX.W, BOX.H];
   if (o.parish && PARISH_PATHS[o.parish]) { const [x0, y0, x1, y1] = bbox(PARISH_PATHS[o.parish]); const pad = Math.max(x1 - x0, y1 - y0) * 0.12;
     let w = x1 - x0 + 2 * pad, h = y1 - y0 + 2 * pad; const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
     if (w < h * 1.35) w = h * 1.35; else if (h < w / 1.35) h = w / 1.35; // keep a landscape frame so tall parishes don't make a tall map
     vb = [cx - w / 2, cy - h / 2, w, h]; }
   const s = (vb[2] / BOX.W) * (o.parish ? 820 / 680 : 1); // keep strokes, dots and labels the same on-screen size when zoomed (zoomed map is drawn 680px wide)
-  const pts = o.points.filter(inBox);
+  const pts = o.points.filter(inBox(BOX));
   const shapes = Object.entries(PARISH_PATHS).map(([p, d]) => `<a href="/parishes/${parishSlug(p)}"><path d="${d}" class="pa${o.parish === p ? " on" : ""}" style="stroke-width:${(0.8 * s).toFixed(2)}"><title>${esc(PARISH_LABEL(p))}</title></path></a>`).join("");
-  const labels = Object.entries(PARISH_LABEL_AT).map(([p, [x, y]]) => `<text x="${x}" y="${y}" class="pl" style="font-size:${(13 * s).toFixed(1)}px">${esc(PARISH_LABEL(p).replace(" Parish", ""))}</text>`).join("");
-  const dot = (p: MapPt) => { const [x, y] = project(p.lat, p.lon);
+  const labels = Object.entries(M.labels).map(([p, [x, y]]) => `<text x="${x}" y="${y}" class="pl" style="font-size:${(13 * s).toFixed(1)}px">${esc(PARISH_LABEL(p).replace(" Parish", ""))}</text>`).join("");
+  const dot = (p: MapPt) => { const [x, y] = project(BOX, p.lat, p.lon);
     return `<a href="${esc(p.href)}" class="${p.kind}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${((p.kind === "fac" ? 3.2 : 2.4) * s).toFixed(2)}" style="stroke-width:${(0.9 * s).toFixed(2)}"><title>${esc(p.label)}</title></circle></a>`; };
   const id = o.id || "m";
   const nFac = pts.filter(p => p.kind === "fac").length, nNrc = pts.filter(p => p.kind === "nrc").length;
-  return `<figure class="map${o.parish ? " zoom" : ""}">
+  return `<figure class="map${o.parish ? " zoom" : ""}${!o.parish && areaKey !== AREAS[0].key ? " small" : ""}">
   <div class="mapkey"><span><i class="kfac"></i>TRI facilities (${nFac})</span>
   <label><input type="checkbox" id="${id}-nrc" class="nrct"> <i class="knrc"></i>NRC reports${o.nrcYear ? `, ${esc(o.nrcYear)}` : ""} (${nNrc})</label></div>
-  <svg viewBox="${vb.map(v => v.toFixed(1)).join(" ")}" role="img" aria-label="Map of the Louisiana river parishes${o.parish ? `, ${esc(PARISH_LABEL(o.parish))}` : ""}, with ${nFac} TRI facilities${nNrc ? ` and ${nNrc} NRC report locations` : ""}">
-  ${shapes}<path d="${RIVER_PATH}" class="rv" style="stroke-width:${(2.2 * s).toFixed(2)}"/>${labels}
+  <svg viewBox="${vb.map(v => v.toFixed(1)).join(" ")}" role="img" aria-label="Map of the ${esc(areaName)}${o.parish ? `, ${esc(PARISH_LABEL(o.parish))}` : ""}, with ${nFac} TRI facilities${nNrc ? ` and ${nNrc} NRC report locations` : ""}">
+  ${shapes}<path d="${M.water}" class="rv" style="stroke-width:${(2.2 * s).toFixed(2)}"/>${labels}
   <g class="L-nrc">${pts.filter(p => p.kind === "nrc").map(dot).join("")}</g><g class="L-fac">${pts.filter(p => p.kind === "fac").map(dot).join("")}</g></svg>
   <p class="how">How to read this: each dark dot is a facility that filed EPA TRI forms, at the location on its forms. Every dot is the same size; open a dot for its name. Tick "NRC reports" to show the places callers gave for incident reports. A location on this map does not show where any chemical traveled or who was exposed.</p>
-  <p class="src">Sources: EPA TRI facility locations; National Response Center report locations as given by callers. Parish outlines: U.S. Census Bureau. River: Natural Earth.</p></figure>`;
+  <p class="src">Sources: EPA TRI facility locations; National Response Center report locations as given by callers. Parish outlines: U.S. Census Bureau. Rivers: Natural Earth.</p></figure>`;
 }
 
 // ---------- Near me ----------
@@ -44,7 +47,7 @@ export function miles(a: [number, number], b: [number, number]) {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
-export const MAP_CSS = `figure.map{margin:8px 0 0}.map .src{font:12px/1.5 var(--sans);color:var(--muted);margin:6px 0 0}figure.map svg{width:100%;max-width:820px;height:auto;display:block;overflow:hidden}figure.map.zoom svg{max-width:680px}
+export const MAP_CSS = `h3.maparea{font:600 .95rem var(--sans);margin:22px 0 4px}h3.maparea:first-child{margin-top:4px}figure.map{margin:8px 0 0}.map .src{font:12px/1.5 var(--sans);color:var(--muted);margin:6px 0 0}figure.map svg{width:100%;max-width:820px;height:auto;display:block;overflow:hidden}figure.map.zoom svg{max-width:680px}figure.map.small svg{max-width:540px}
 .map .pa{fill:#f4f2e8;stroke:#8a877d}.map .pa.on{fill:#e6e2d2}.map a:hover .pa{fill:#ebe8da}.map .rv{fill:none;stroke:#9fb3c6;stroke-linejoin:round;stroke-linecap:round}
 .map .pl{font-family:var(--sans);fill:var(--muted);text-anchor:middle;pointer-events:none;letter-spacing:.02em}
 .map .fac circle{fill:#2b2b2b;stroke:#fffff8}.map .nrc circle{fill:#fffff8;stroke:var(--nrc)}.map a:hover circle{fill:var(--link)}

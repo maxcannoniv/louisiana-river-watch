@@ -1,5 +1,8 @@
 // Read-only queries for the site. Reads the tables the collector fills; never writes.
 import { sql } from "bun";
+import { RIVER, areaOf, SCOPE_PARISHES } from "../scope.ts";
+// SQL list from the fixed parish names in scope.ts (constants, never user input).
+const inList = (ps: string[]) => `(${ps.map(p => `'${p.replace(/'/g, "")}'`).join(",")})`;
 
 export type Filters = { source?: string; parish?: string; year?: number; q?: string; water?: string; notable?: boolean; page: number; limit?: number };
 export type FeedRow = {
@@ -131,12 +134,13 @@ export async function sitemapIds() {
     UNION ALL SELECT 'nrc', seqnos, nearest_city, incident_type, incident_at::date::text FROM nrc_incidents WHERE parish IN (SELECT parish FROM scope_parishes)`;
 }
 
-// 1,4-dioxane TRI forms in the river parishes, one row per facility and year (for the topic pages).
+// 1,4-dioxane TRI forms in the Mississippi River parishes, one row per facility and year (for the topic pages,
+// which are about the river parishes; Lake Charles area forms are on the chemical page).
 export async function dioxaneByFacilityYear() {
   return await sql`SELECT trifd, max(facility_name) facility_name, max(parish) parish, max(parent_co) parent_co, year,
       sum(coalesce(fugitive_air,0)+coalesce(stack_air,0)) air, sum(coalesce(water,0)) water, sum(coalesce(onsite_total,0)) onsite_total,
       min(doc_ctrl_num) doc_ctrl_num, max(unit) unit
-    FROM tri_releases WHERE chemical ILIKE '1,4-dioxane' AND parish IN (SELECT parish FROM scope_parishes) AND coalesce(unit,'Pounds') ILIKE 'pound%'
+    FROM tri_releases WHERE chemical ILIKE '1,4-dioxane' AND parish IN ${sql.unsafe(inList(RIVER.parishes))} AND coalesce(unit,'Pounds') ILIKE 'pound%'
     GROUP BY trifd, year ORDER BY year, trifd`;
 }
 export async function triYears() {
@@ -214,21 +218,22 @@ export async function facilityDirectory(parish?: string) {
 }
 
 // ---------- context ----------
-// The same chemical and year at wider areas: the record's parish, the river parishes, and all of Louisiana (pounds only).
+// The same chemical and year at wider areas: the record's parish, its area (scope.ts), and all of Louisiana (pounds only).
 export async function triFits(chemical: string, year: number, parish: string | null) {
+  const area = areaOf(parish); const A = sql.unsafe(inList(area ? area.parishes : SCOPE_PARISHES));
   const [r] = await sql`SELECT
       count(DISTINCT trifd) FILTER (WHERE parish = ${parish})::int p_fac, sum(coalesce(fugitive_air,0)+coalesce(stack_air,0)) FILTER (WHERE parish = ${parish}) p_air,
       sum(coalesce(water,0)) FILTER (WHERE parish = ${parish}) p_water, sum(coalesce(onsite_total,0)) FILTER (WHERE parish = ${parish}) p_tot,
-      count(DISTINCT trifd) FILTER (WHERE parish IN (SELECT parish FROM scope_parishes))::int r_fac, sum(coalesce(fugitive_air,0)+coalesce(stack_air,0)) FILTER (WHERE parish IN (SELECT parish FROM scope_parishes)) r_air,
-      sum(coalesce(water,0)) FILTER (WHERE parish IN (SELECT parish FROM scope_parishes)) r_water, sum(coalesce(onsite_total,0)) FILTER (WHERE parish IN (SELECT parish FROM scope_parishes)) r_tot,
+      count(DISTINCT trifd) FILTER (WHERE parish IN ${A})::int r_fac, sum(coalesce(fugitive_air,0)+coalesce(stack_air,0)) FILTER (WHERE parish IN ${A}) r_air,
+      sum(coalesce(water,0)) FILTER (WHERE parish IN ${A}) r_water, sum(coalesce(onsite_total,0)) FILTER (WHERE parish IN ${A}) r_tot,
       count(DISTINCT trifd)::int s_fac, sum(coalesce(fugitive_air,0)+coalesce(stack_air,0)) s_air, sum(coalesce(water,0)) s_water, sum(coalesce(onsite_total,0)) s_tot
     FROM tri_releases WHERE chemical = ${chemical} AND year = ${year} AND coalesce(unit,'Pounds') ILIKE 'pound%'`;
   const [us] = await sql`SELECT facilities u_fac, states u_states, air u_air, water u_water, onsite_total u_tot FROM tri_us_chem_year
     WHERE chemical = ${chemical} AND year = ${year} AND unit ILIKE 'pound%'`.catch(() => []);
-  return { ...r, ...(us || {}) };
+  return { ...r, ...(us || {}), area_name: area ? area.name : null, area_n: area ? area.parishes.length : SCOPE_PARISHES.length };
 }
 
-// The fixed set of measures, by year, for the river parishes or one parish (see the plan: same measures at every level).
+// The fixed set of measures, by year, for all covered parishes or one parish (see the plan: same measures at every level).
 export async function measures(parish?: string) {
   const where = parish ? "parish = $1" : `parish IN ${SCOPE}`, args = parish ? [parish] : [];
   const tri = await sql.unsafe(`SELECT year, count(DISTINCT trifd)::int facilities, count(*)::int forms,

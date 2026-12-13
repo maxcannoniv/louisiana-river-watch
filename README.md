@@ -8,9 +8,9 @@ Public-records collector and website for louisianariverwatch.com.
 | Source | What | Where from |
 |---|---|---|
 | EPA TRI | Annual company-reported releases, per facility and chemical (all of Louisiana) | TRI Basic Data Files, data.epa.gov |
-| EPA ECHO | Facilities, notices and formal enforcement actions (river parishes) | echodata.epa.gov REST services |
+| EPA ECHO | Facilities, notices and formal enforcement actions (covered parishes) | echodata.epa.gov REST services |
 | NRC | Initial spill/release caller reports (all of Louisiana) | nrc.uscg.mil annual spreadsheets |
-| LDEQ EDMS | Agency interests (sites) and public document listings: permits, incident reports, enforcement, correspondence (river parishes) | JSON search used by edms.deq.louisiana.gov |
+| LDEQ EDMS | Agency interests (sites) and public document listings: permits, incident reports, enforcement, correspondence (covered parishes) | JSON search used by edms.deq.louisiana.gov |
 
 Environment variables: `SOURCES` (default `tri,echo,nrc`; also `edms`, `report`), `EDMS_START` (first document date for a backfill, e.g. `2021-12-01`) or `EDMS_DAYS` (rolling window, default 45), `TRI_YEARS` (e.g. `2020-2026`; years EPA has not published yet are skipped), `NRC_YEARS` (e.g. `2021-2026`), `ECHO_PARISHES` (comma list).
 
@@ -22,7 +22,16 @@ Environment variables: `SOURCES` (default `tri,echo,nrc`; also `edms`, `report`)
 - `edms_ais`, `edms_documents`: LDEQ sites and their public document listings (links to the PDFs; staff names are not stored). `edms_echo_links` joins EDMS sites to ECHO facilities by shared permit IDs.
 - `parish_unmatched`: county strings that could not be mapped to a parish, for cleanup.
 
-Parish names are normalized to the 64 Louisiana parishes (`normParish`). The river-parish scope is in `scope_parishes`.
+Parish names are normalized to the 64 Louisiana parishes (`normParish`).
+
+### Coverage (`src/scope.ts`)
+`src/scope.ts` is the one list of covered parishes, grouped into areas: the Mississippi River parishes (Pointe Coupee and West Feliciana down to Plaquemines, 13) and the Lake Charles area (Calcasieu and Cameron). The collector writes it to `scope_parishes` (with `area` and `added_at`) on every run and drops parishes no longer listed; the site reads it for wording, area totals and maps.
+
+To add a parish: add it to an area in `scope.ts`, run `bun scripts/geodata.ts` (see the script header for the three boundary files) to redraw the maps, and deploy. No manual backfill is needed:
+- TRI and NRC already load all of Louisiana, so the new parish's history shows at once.
+- ECHO loads every covered parish on each daily run.
+- LDEQ EDMS: a parish not yet in `edms_backfilled` triggers one statewide document walk from `BASELINE_DATE` (about 20 minutes as of Dec 2026); later runs go back to the 45-day window.
+- ECHO inspections and DMR values (weekly) run again on the next daily run when a parish was added after their last success.
 
 ## Editorial rule built into the data
 Records are stored as the source states them. Labels such as "company-reported" (TRI) and "initial caller report, unverified" (NRC) travel with each record into the feed.

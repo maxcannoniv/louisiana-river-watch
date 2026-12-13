@@ -116,7 +116,7 @@ const articleLd = (path: string, headline: string, description: string, citation
 // ---------- /filters guide ----------
 export function filtersGuidePage(chemLinks: Map<string, string>): string {
   const title = "Water and air filter certifications, explained";
-  const desc = "What NSF/ANSI water filter certifications and HEPA, MERV, CADR and CARB air cleaner ratings cover, and what they show for chemicals reported in the Louisiana river parishes. Sourced to EPA and others.";
+  const desc = "What NSF/ANSI water filter certifications and HEPA, MERV, CADR and CARB air cleaner ratings cover, and what they show for chemicals reported in the Louisiana parishes this site covers. Sourced to EPA and others.";
   const yes = (r: Row) => r.nsf.length ? r.nsf.join(", ") : "None found";
   const airCell = (r: Row) => r.air === "particle" ? "Particle ratings apply" : r.air ? "No rating for gases" : "Not checked";
   const rows = ROWS.map(r => { const href = r.names.map(n => chemLinks.get(n)).find(Boolean) || r.cas.map(c => chemLinks.get(normCas(c))).find(Boolean);

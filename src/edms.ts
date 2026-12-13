@@ -1,11 +1,13 @@
-// LDEQ EDMS: agency interests (facilities/sites) in the river parishes and the public document listings filed under them.
+// LDEQ EDMS: agency interests (facilities/sites) in the covered parishes (scope.ts) and the public document listings filed under them.
 // Uses the JSON search endpoints that edms.deq.louisiana.gov's own search pages call. Only public documents are stored
 // (accessRights "1", confidentialGroup "None"), and staff names in the metadata are never stored.
 import { sql } from "bun";
 import { normParish } from "./collector.ts";
+import { SCOPE_PARISHES, titleParish } from "./scope.ts";
+import { BASELINE_DATE } from "./baseline.ts";
 
 const BASE = "https://edms.deq.louisiana.gov/edmsv2";
-const EDMS_PARISHES = ["East Baton Rouge", "West Baton Rouge", "Iberville", "Ascension", "St. James", "St. John the Baptist", "St. Charles", "Jefferson", "Orleans", "St. Bernard", "Plaquemines"];
+const EDMS_PARISHES = SCOPE_PARISHES.map(titleParish); // "St. James", as EDMS spells it
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 async function post(path: string, body: any, tries = 4): Promise<any> {
@@ -66,7 +68,7 @@ function docBody(start: number, rows: number, from: string, to: string) {
 }
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
-// Walks the document index by date window (statewide), keeping public documents filed under river-parish AIs.
+// Walks the document index by date window (statewide), keeping public documents filed under AIs in the covered parishes.
 export async function collectEdmsDocs(fromDate: Date, toDate: Date) {
   const ais = new Set<number>((await sql`SELECT ai FROM edms_ais`).map((r: any) => r.ai));
   let kept = 0, seen = 0;
@@ -96,10 +98,16 @@ export async function collectEdmsDocs(fromDate: Date, toDate: Date) {
 
 export async function collectEdms() {
   await ensureEdmsSchema();
+  await sql`CREATE TABLE IF NOT EXISTS edms_backfilled (parish text PRIMARY KEY, from_date date, done_at timestamptz DEFAULT now())`;
   const nAis = await collectEdmsAis();
   const env = Bun.env;
   const to = new Date();
-  const from = env.EDMS_START ? new Date(env.EDMS_START) : new Date(Date.now() - (Number(env.EDMS_DAYS || 45)) * 86400000);
+  // A parish in scope with no recorded backfill gets the full history (from BASELINE_DATE) once. The document index is
+  // walked statewide by date, so one walk covers every new parish at once; existing documents are simply upserted.
+  const missing = (await sql`SELECT parish FROM scope_parishes WHERE parish NOT IN (SELECT parish FROM edms_backfilled WHERE from_date <= ${BASELINE_DATE}::date)`).map((r: any) => r.parish);
+  const from = env.EDMS_START ? new Date(env.EDMS_START) : missing.length ? new Date(BASELINE_DATE) : new Date(Date.now() - (Number(env.EDMS_DAYS || 45)) * 86400000);
+  if (missing.length && !env.EDMS_START) console.log(`EDMS backfill from ${BASELINE_DATE} for parishes without history: ${missing.join(", ")}`);
   const { seen, kept } = await collectEdmsDocs(from, to);
-  return `${nAis} EDMS AIs in river parishes; ${seen} documents scanned ${iso(from)}..${iso(to)}, ${kept} public river-parish documents stored`;
+  if (iso(from) <= BASELINE_DATE) await sql`INSERT INTO edms_backfilled ${sql(SCOPE_PARISHES.map(parish => ({ parish, from_date: iso(from) })))} ON CONFLICT (parish) DO UPDATE SET from_date = EXCLUDED.from_date, done_at = now()`;
+  return `${nAis} EDMS AIs in covered parishes; ${seen} documents scanned ${iso(from)}..${iso(to)}, ${kept} public documents for covered parishes stored${missing.length ? ` (backfill for ${missing.length} parishes)` : ""}`;
 }

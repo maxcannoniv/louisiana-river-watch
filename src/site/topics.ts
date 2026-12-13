@@ -2,6 +2,7 @@
 // Same editorial rules as every page: each sentence traces to a linked government record, attributed to it.
 // Figures in UC_TRI were checked against EPA Envirofacts on 2026-12-07 (tri_release_qty by document control number);
 // 2016 and 2017 were read the same way on 2026-12-09, when the page moved to the site's 2016 baseline.
+import { RIVER, N_WORD } from "../scope.ts";
 import { esc, softCase, PARISH_LABEL, fmtNum, fmtMoney, fmtDate, isoDate, statuteName } from "./format.ts";
 import { page, recordPath, SITE, fitsTable } from "./render.ts";
 import { DIOXANE_FILTER_PATH } from "./filters.ts";
@@ -141,7 +142,7 @@ export function dowPage(actions: any[], rec?: { r: any; fits: any } | null): str
   <div class="box"><p>The quantities shown on this page are reported under the applicable government reporting program. They do not establish the concentration of 1,4-dioxane in nearby outdoor air, surface water, groundwater, or drinking water. They also do not establish whether, or to what extent, nearby residents were exposed or experienced health effects. Chemical hazard classifications describe a chemical's potential to cause harm under certain conditions; they are not evidence of exposure or harm at a particular location.</p></div>
 
   ${rec ? fitsTable(rec.r, rec.fits) : ""}
-  <p>All facilities' reports of this chemical in the river parishes, by year: <a href="/chemicals/1-4-dioxane">1,4-dioxane</a>. For what 1,4-dioxane is and how it is used, see the U.S. Agency for Toxic Substances and Disease Registry's <a href="https://wwwn.cdc.gov/TSP/ToxFAQs/ToxFAQsLanding.aspx" rel="nofollow">ToxFAQs</a>.</p>
+  <p>All facilities' reports of this chemical in the parishes this site covers, by year: <a href="/chemicals/1-4-dioxane">1,4-dioxane</a>. For what 1,4-dioxane is and how it is used, see the U.S. Agency for Toxic Substances and Disease Registry's <a href="https://wwwn.cdc.gov/TSP/ToxFAQs/ToxFAQsLanding.aspx" rel="nofollow">ToxFAQs</a>.</p>
   <h2>Timeline of records</h2>
   <ol class="tl">${TIMELINE.map(e => `<li><time datetime="${e.date}">${fmtDate(e.date)}</time>${e.what}<div class="note">Source: ${e.src}</div></li>`).join("")}</ol>
   <p class="note">These entries give each record's date and the description its agency lists. River Watch has not yet read the full text of these documents and has not confirmed which of the enforcement actions or permit changes concern 1,4-dioxane. A notice or order listed here is shown as the agency recorded it; this page does not state whether any violation occurred. This page will be updated as each document is read.</p>
@@ -173,7 +174,9 @@ export function regionPage(rows: any[], years: { lo: number | null; hi: number |
     return { y, n: rs.length, air: rs.reduce((s, r) => s + Number(r.air), 0), water: rs.reduce((s, r) => s + Number(r.water), 0), tot: rs.reduce((s, r) => s + Number(r.onsite_total), 0) }; });
   const latest = byYear.filter(b => b.n).pop();
   const title = "1,4-dioxane releases reported in the Louisiana river parishes, by facility and year (EPA TRI)";
-  const desc = `Every facility in the eleven Mississippi River parishes from Baton Rouge to Plaquemines that reported 1,4-dioxane releases to the EPA Toxics Release Inventory${ys.length ? `, ${ys[0]}–${ys[ys.length - 1]}` : ""}, with source links.`;
+  const RIVER_N = N_WORD(RIVER.parishes.length), names = RIVER.parishes.map(p => PARISH_LABEL(p).replace(" Parish", ""));
+  const RIVER_LIST = `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  const desc = `Every facility in the ${RIVER_N} Mississippi River parishes from Pointe Coupee and West Feliciana to Plaquemines that reported 1,4-dioxane releases to the EPA Toxics Release Inventory${ys.length ? `, ${ys[0]}–${ys[ys.length - 1]}` : ""}, with source links.`;
   const lede = latest
     ? `${latest.n} ${latest.n === 1 ? "facility" : "facilities"} in the river parishes reported 1,4-dioxane releases to the EPA Toxics Release Inventory for ${latest.y}, totaling ${fmtNum(latest.tot, 0)} pounds released on site, including ${fmtNum(latest.water, 0)} pounds to water. All figures are company-reported. Facilities are listed alphabetically; this page does not rank them.`
     : `No 1,4-dioxane TRI forms are loaded for the river parishes yet.`;
@@ -190,7 +193,7 @@ export function regionPage(rows: any[], years: { lo: number | null; hi: number |
   ${byYear.slice().reverse().map(b => !b.n ? `<tr><td>${b.y}</td><td colspan="4" class="note">No 1,4-dioxane forms from river-parish facilities in the TRI data loaded here</td></tr>` : `<tr><td>${b.y}</td><td class="n">${b.n}</td><td class="n">${fmtNum(b.air, 0)}</td><td class="n">${fmtNum(b.water, 0)}</td><td class="n">${fmtNum(b.tot, 0)}</td></tr>`).join("")}</tbody></table>
   <h2>By facility (total on-site release, pounds; water below)</h2>
   <div style="overflow-x:auto"><table><thead><tr><th>Facility</th>${ys.map(y => `<th class="n">${y}</th>`).join("")}</tr></thead><tbody>${facRows}</tbody></table></div>
-  <p class="note">Method: sum of the 1,4-dioxane TRI forms filed by facilities in East Baton Rouge, West Baton Rouge, Iberville, Ascension, St. James, St. John the Baptist, St. Charles, Jefferson, Orleans, St. Bernard and Plaquemines parishes, from EPA's TRI Basic Data Files for Louisiana${years.lo ? ` (${years.lo}–${years.hi} loaded on this site)` : ""}. Air is fugitive plus stack air. "Total on-site" also includes underground injection and land disposal. A dash means no form from that facility for that year. Each figure links to the form's record page.</p>
+  <p class="note">Lake Charles area facilities are not included on this page; see <a href="/chemicals/1-4-dioxane">all 1,4-dioxane reports</a> for every parish this site covers. Method: sum of the 1,4-dioxane TRI forms filed by facilities in ${RIVER_LIST} parishes, from EPA's TRI Basic Data Files for Louisiana${years.lo ? ` (${years.lo}–${years.hi} loaded on this site)` : ""}. Air is fugitive plus stack air. "Total on-site" also includes underground injection and land disposal. A dash means no form from that facility for that year. Each figure links to the form's record page.</p>
   <p>EPA's Integrated Risk Information System classifies 1,4-dioxane as "likely to be carcinogenic to humans" (${link(IRIS, "EPA IRIS")}). This classification is about the chemical in general. It does not describe exposure or health effects from the releases listed on this page.</p>
   <div class="box"><p>The quantities shown on this page are reported by facilities under the applicable government reporting program. They do not establish the concentration of 1,4-dioxane in nearby outdoor air, surface water, groundwater, or drinking water. They also do not establish whether, or to what extent, nearby residents were exposed or experienced health effects. Chemical hazard classifications describe a chemical's potential to cause harm under certain conditions; they are not evidence of exposure or harm at a particular location.</p></div>
   <p>See also: <a href="${DOW_PATH}">the Union Carbide (Dow) Hahnville plant's 1,4-dioxane records</a>; <a href="${DIOXANE_FILTER_PATH}">do water filters remove 1,4-dioxane? What agencies say</a>.</p>`;

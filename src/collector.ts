@@ -1,7 +1,8 @@
 // Louisiana River Watch: records collector.
 // Pulls EPA TRI, EPA ECHO and NRC records into Postgres (DATABASE_URL), idempotently.
-// Env: SOURCES=tri,echo,nrc[,edms,tri_us,rq,inspections,dmr] (the last four run weekly; see phase3.ts)  TRI_YEARS=2020-2024  NRC_YEARS=2021-2026  ECHO_PARISHES=(default river parishes)
+// Env: SOURCES=tri,echo,nrc[,edms,tri_us,rq,inspections,dmr] (the last four run weekly; see phase3.ts)  TRI_YEARS=2020-2024  NRC_YEARS=2021-2026  ECHO_PARISHES=(default: every parish in scope.ts)
 import { BASELINE_YEAR } from "./baseline.ts";
+import { AREAS, SCOPE_PARISHES } from "./scope.ts";
 import { sql } from "bun";
 import { inflateRawSync } from "node:zlib";
 import { createHash } from "node:crypto";
@@ -10,7 +11,6 @@ import { ensurePhase3Schema, collectTriUs, collectRq, collectInspections, collec
 
 const env = Bun.env;
 const UA = "LouisianaRiverWatch-collector/1.0";
-const RIVER_PARISHES = ["EAST BATON ROUGE","WEST BATON ROUGE","IBERVILLE","ASCENSION","ST JAMES","ST JOHN THE BAPTIST","ST CHARLES","JEFFERSON","ORLEANS","ST BERNARD","PLAQUEMINES"];
 const ALL_PARISHES = ["ACADIA","ALLEN","ASCENSION","ASSUMPTION","AVOYELLES","BEAUREGARD","BIENVILLE","BOSSIER","CADDO","CALCASIEU","CALDWELL","CAMERON","CATAHOULA","CLAIBORNE","CONCORDIA","DE SOTO","EAST BATON ROUGE","EAST CARROLL","EAST FELICIANA","EVANGELINE","FRANKLIN","GRANT","IBERIA","IBERVILLE","JACKSON","JEFFERSON","JEFFERSON DAVIS","LAFAYETTE","LAFOURCHE","LASALLE","LINCOLN","LIVINGSTON","MADISON","MOREHOUSE","NATCHITOCHES","ORLEANS","OUACHITA","PLAQUEMINES","POINTE COUPEE","RAPIDES","RED RIVER","RICHLAND","SABINE","ST BERNARD","ST CHARLES","ST HELENA","ST JAMES","ST JOHN THE BAPTIST","ST LANDRY","ST MARTIN","ST MARY","ST TAMMANY","TANGIPAHOA","TENSAS","TERREBONNE","UNION","VERMILION","VERNON","WASHINGTON","WEBSTER","WEST BATON ROUGE","WEST CARROLL","WEST FELICIANA","WINN"];
 
 // ---------- helpers ----------
@@ -97,6 +97,8 @@ export async function ensureSchema() {
   await sql.unsafe(`
   CREATE TABLE IF NOT EXISTS collector_runs (id serial PRIMARY KEY, started_at timestamptz DEFAULT now(), finished_at timestamptz, source text, status text, detail text);
   CREATE TABLE IF NOT EXISTS scope_parishes (parish text PRIMARY KEY);
+  ALTER TABLE scope_parishes ADD COLUMN IF NOT EXISTS area text;
+  ALTER TABLE scope_parishes ADD COLUMN IF NOT EXISTS added_at timestamptz DEFAULT now();
   CREATE TABLE IF NOT EXISTS tri_releases (
     doc_ctrl_num text PRIMARY KEY, year int, trifd text, frs_id text, facility_name text, city text, parish text, lat double precision, lon double precision,
     parent_co text, industry_sector text, chemical text, cas text, classification text, carcinogen boolean, pbt boolean, pfas boolean, form_type text, unit text,
@@ -120,7 +122,10 @@ export async function ensureSchema() {
   CREATE INDEX IF NOT EXISTS nrc_mat_seq ON nrc_materials(seqnos);
   CREATE TABLE IF NOT EXISTS parish_unmatched (source text, raw text, n int, PRIMARY KEY(source, raw));
   `);
-  await sql.unsafe(`INSERT INTO scope_parishes(parish) VALUES ${RIVER_PARISHES.map(p => `('${p}')`).join(",")} ON CONFLICT DO NOTHING;`);
+  // scope.ts is the source of truth for coverage: add its parishes (with their area) and drop any parish no longer listed.
+  const scopeRows = AREAS.flatMap(a => a.parishes.map(p => `('${p}','${a.key}')`)).join(",");
+  await sql.unsafe(`INSERT INTO scope_parishes(parish, area) VALUES ${scopeRows} ON CONFLICT (parish) DO UPDATE SET area = EXCLUDED.area;
+    DELETE FROM scope_parishes WHERE parish NOT IN (${SCOPE_PARISHES.map(p => `'${p}'`).join(",")});`);
   await sql.unsafe(`
   CREATE OR REPLACE VIEW ts_tri_facility_chem_year AS
     SELECT trifd, max(facility_name) facility_name, max(parish) parish, chemical, year, sum(fugitive_air) fugitive_air, sum(stack_air) stack_air,
@@ -201,7 +206,7 @@ async function collectTri() {
 
 // ---------- ECHO ----------
 async function collectEcho() {
-  const parishes = env.ECHO_PARISHES ? env.ECHO_PARISHES.split(",") : RIVER_PARISHES;
+  const parishes = env.ECHO_PARISHES ? env.ECHO_PARISHES.split(",") : SCOPE_PARISHES;
   const echoName = (p: string) => p.replace(/^ST /, "ST. ");
   const toFetch: string[] = []; let facCount = 0;
   for (const p of parishes) {
@@ -276,11 +281,13 @@ async function report() {
   const show = (title: string, rows: any[]) => { console.log(`\n== ${title} ==`); for (const r of rows) console.log(Object.values(r).map(v => v instanceof Date ? v.toISOString().slice(0, 10) : v).join(" | ")); };
   show("row counts", await sql`SELECT 'tri' t, count(*) FROM tri_releases UNION ALL SELECT 'echo_fac', count(*) FROM echo_facilities UNION ALL SELECT 'echo_actions', count(*) FROM echo_actions UNION ALL SELECT 'nrc', count(*) FROM nrc_incidents UNION ALL SELECT 'nrc_mat', count(*) FROM nrc_materials`);
   show("NRC unmatched county values (top 40)", await sql`SELECT raw, n FROM parish_unmatched WHERE source='nrc' ORDER BY n DESC LIMIT 40`);
-  show("NRC reports by river parish and year", await sql`SELECT parish, extract(year from incident_at)::int y, count(*) FROM nrc_incidents WHERE parish IN (SELECT parish FROM scope_parishes) GROUP BY 1,2 ORDER BY 1,2`);
-  show("NRC top materials in river parishes (reports)", await sql`SELECT m.material, count(*) FROM nrc_materials m JOIN nrc_incidents i USING (seqnos) WHERE i.parish IN (SELECT parish FROM scope_parishes) GROUP BY 1 ORDER BY 2 DESC LIMIT 15`);
+  show("TRI facilities by covered parish and year", await sql`SELECT parish, year, count(DISTINCT trifd) FROM tri_releases WHERE parish IN (SELECT parish FROM scope_parishes) GROUP BY 1,2 ORDER BY 1,2`);
+  show("ECHO facilities and EDMS AIs by covered parish", await sql`SELECT s.parish, s.area, (SELECT count(*) FROM echo_facilities f WHERE f.parish=s.parish) echo, (SELECT count(*) FROM edms_ais a WHERE a.parish=s.parish) edms FROM scope_parishes s ORDER BY 2,1`.catch(() => []));
+  show("NRC reports by covered parish and year", await sql`SELECT parish, extract(year from incident_at)::int y, count(*) FROM nrc_incidents WHERE parish IN (SELECT parish FROM scope_parishes) GROUP BY 1,2 ORDER BY 1,2`);
+  show("NRC top materials in covered parishes (reports)", await sql`SELECT m.material, count(*) FROM nrc_materials m JOIN nrc_incidents i USING (seqnos) WHERE i.parish IN (SELECT parish FROM scope_parishes) GROUP BY 1 ORDER BY 2 DESC LIMIT 15`);
   show("NRC detail columns seen", await sql`SELECT k, count(*) FROM nrc_incidents, jsonb_object_keys(details) k GROUP BY 1 ORDER BY 1`);
   show("TRI flags (latest year)", await sql`SELECT facility_name, parish, chemical, year, round(prev_air) pa, round(air) a, round(prev_water) pw, round(water) w FROM flags_tri_yoy WHERE year = (SELECT max(year) FROM tri_releases) ORDER BY greatest(water_change, air_change/10) DESC LIMIT 25`);
-  show("TRI area totals by year (river parishes)", await sql`SELECT year, round(sum(air)) air, round(sum(water)) water, round(sum(onsite_total)) onsite FROM ts_tri_area_chem_year GROUP BY 1 ORDER BY 1`);
+  show("TRI totals by year (covered parishes)", await sql`SELECT year, round(sum(air)) air, round(sum(water)) water, round(sum(onsite_total)) onsite FROM ts_tri_area_chem_year GROUP BY 1 ORDER BY 1`);
   show("TRI top water chemicals, area, latest year", await sql`SELECT chemical, round(water) w, facilities FROM ts_tri_area_chem_year WHERE year=(SELECT max(year) FROM tri_releases) ORDER BY water DESC NULLS LAST LIMIT 12`);
   show("ECHO actions by year and kind", await sql`SELECT year, kind, sum(actions) n, round(sum(penalties)) pen FROM ts_echo_parish_year GROUP BY 1,2 ORDER BY 1,2`);
   show("EDMS documents by year and type (top)", await sql`SELECT extract(year from document_date)::int y, document_type, count(*) FROM edms_documents GROUP BY 1,2 ORDER BY 1 DESC, 3 DESC LIMIT 40`.catch(() => []));
@@ -297,7 +304,7 @@ if (import.meta.main) {
   for (const s of (env.WEEKLY_SOURCES ?? "tri_us,rq,inspections,dmr").split(",").map(s => s.trim()).filter(Boolean)) if (!sources.includes(s)) sources.push(s);
   const fns: Record<string, () => Promise<string>> = { tri: collectTri, echo: collectEcho, nrc: collectNrc, edms: collectEdms, report,
     tri_us: () => weekly("tri_us", collectTriUs), rq: () => weekly("rq", collectRq),
-    inspections: () => weekly("inspections", collectInspections), dmr: () => weekly("dmr", collectDmr) };
+    inspections: () => weekly("inspections", collectInspections, true), dmr: () => weekly("dmr", collectDmr, true) };
   let failures = 0;
   for (const s of sources) {
     const [{ id }] = await sql`INSERT INTO collector_runs(source, status) VALUES (${s}, 'running') RETURNING id`;

@@ -1,6 +1,7 @@
 // Big-picture pages: home, companies, facility, parish overview. Every figure is computed from the stored records,
 // with the method stated beside it. Words stay neutral: "reported", "listed", never judgment.
 import { BASELINE_YEAR } from "../baseline.ts";
+import { AREAS, COVERED, WHERE, N_PARISHES_WORD } from "../scope.ts";
 import * as db from "./db.ts";
 import { page, feedList, recordPath, SITE, TRI_CONTEXT, clip, BASE, SRC as SRC_LD, type Loaded } from "./render.ts";
 import { columns, spark, meter, type Pt } from "./charts.ts";
@@ -153,11 +154,11 @@ function trio(cells: Cell[]) {
   <p class="how trio-how">How to read these charts: each bar is one year, and the number above it is that year's total. Bars start at zero, and each chart has its own scale. A lighter bar is a year still in progress, labeled with the last date in the data. "Show as table" lists every value.</p>`;
 }
 const SRC_TRI = SRC["Toxics Release Inventory"], SRC_NRC = SRC["National Response Center"], SRC_ECHO = SRC["EPA ECHO"];
-async function mapFor(parish?: string) {
+async function mapFor(parish?: string, area?: string) {
   const y = new Date().getUTCFullYear() - 1; const { fac, nrc } = await db.mapPoints(y, parish);
   const pts: MapPt[] = [...fac.map((f: any) => ({ lat: Number(f.lat), lon: Number(f.lon), kind: "fac" as const, label: softCase(f.facility_name), href: facilityPath(f.trifd, f.facility_name) })),
     ...nrc.map((r: any) => ({ lat: Number(r.lat), lon: Number(r.lon), kind: "nrc" as const, label: `NRC report ${r.seqnos}, ${fmtDate(r.incident_at)}${r.nearest_city ? `, near ${softCase(r.nearest_city)}` : ""}`, href: recPath("nrc", r.seqnos, [r.incident_type, r.nearest_city, isoDate(r.incident_at)]) }))];
-  return riverMap({ parish, points: pts, nrcYear: String(y), id: parish ? "mp" : "mh" });
+  return riverMap({ parish, area, points: pts, nrcYear: String(y), id: parish ? "mp" : `mh-${area || "river"}` });
 }
 
 // ---------- inspections and water-permit values (facility pages) ----------
@@ -199,7 +200,7 @@ function basics(items: Basic[]) {
   return `<section class="basics">${items.map(b => { const recent = b.pts.slice(-6);
     return `<div class="bx"><div class="big">${b.big}</div>${recent.length > 1 ? `<div class="bbars">${tileBars(recent, !!b.money, b.label)}</div>` : ""}<p>${b.text}</p>${b.more ? `<a class="more" href="${esc(b.more[0])}">${esc(b.more[1])} →</a>` : ""}</div>`; }).join("")}</section>`;
 }
-// Builds the three basics from db.measures() rows for an area ("the eleven river parishes" or one parish).
+// Builds the three basics from db.measures() rows for an area (all covered parishes, or one parish).
 function areaBasics(ms: { tri: any[]; nrc: any[]; echo: any[] }, where: string, links: { tri: [string, string]; nrc: [string, string]; echo: [string, string] }): Basic[] {
   const hiNow = new Date().getUTCFullYear();
   const tlo = Number(ms.tri[0]?.year ?? hiNow - 5), thi = Number(ms.tri.at(-1)?.year ?? tlo);
@@ -243,23 +244,23 @@ details.deep{border-top:1px solid var(--line);padding:14px 0;margin:0 0 18px;max
 // ---------- home ----------
 export async function home() {
   const [ms, notable, parishes] = await Promise.all([db.measures(), db.feed({ notable: true, page: 1, limit: 5 }), db.scopeParishes()]);
-  const hero = `<h1>What's being reported along the Mississippi River in Louisiana?</h1>
-  <p>Plants along the river from Baton Rouge to the Gulf have to report some of the chemicals they release. Government agencies also log calls about possible oil or chemical releases, and the enforcement actions they take. This site gathers those public records in one place, in plain language, with a link to the original for every one.</p>
+  const hero = `<h1>What's being reported along the Mississippi River and around Lake Charles?</h1>
+  <p>Plants along the Mississippi from Pointe Coupee and West Feliciana parishes to the Gulf, and around Lake Charles, have to report some of the chemicals they release. Government agencies also log calls about possible oil or chemical releases, and the enforcement actions they take. This site gathers those public records in one place, in plain language, with a link to the original for every one.</p>
   <form class="zip" method="get" action="/near"><label for="hzip">See what's near you: enter a Louisiana ZIP code</label><div><input id="hzip" name="zip" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="70057" autocomplete="postal-code" required><button type="submit">Look up</button></div></form>
-  <p class="pq">Or pick a parish: ${parishes.map(p => `<a href="/parishes/${parishSlug(p)}">${esc(PARISH_LABEL(p).replace(" Parish", ""))}</a>`).join(" · ")}</p>`;
-  const where = "the eleven river parishes";
+  ${AREAS.map(a => `<p class="pq">${esc(a.name)}: ${parishes.filter(p => a.parishes.includes(p)).map(p => `<a href="/parishes/${parishSlug(p)}">${esc(PARISH_LABEL(p).replace(" Parish", ""))}</a>`).join(" · ")}</p>`).join("")}`;
+  const where = COVERED;
   const body = `<style>${FEATURE_CSS}${BASICS_CSS}</style>${dowFeature()}
   ${panel({ kicker: "The basics", title: "The most recent full year, in three numbers", body: basics(areaBasics(ms, where, { tri: ["/chemicals", "Which chemicals"], nrc: ["/records?source=nrc", "See the reports"], echo: ["/records?source=echo", "See the actions"] })) + BASICS_HOW })}
-  ${panel({ id: "map", kicker: "Where", title: "Where the facilities are", sub: `Each dot is a plant that files chemical release reports. Click a parish or a dot to see its records.`, body: await mapFor() })}
-  ${panel({ id: "measures", kicker: "Year by year", title: "Every measure, in charts", sub: `Each chart is one measure for the eleven river parishes, from one government source named above its group. Underlined terms link to plain definitions.`, body: measuresTable(ms) })}
+  ${panel({ id: "map", kicker: "Where", title: "Where the facilities are", sub: `Each dot is a plant that files chemical release reports. Click a parish or a dot to see its records.`, body: (await Promise.all(AREAS.map(async a => `<h3 class="maparea">${esc(a.name)}</h3>${await mapFor(undefined, a.key)}`))).join("") })}
+  ${panel({ id: "measures", kicker: "Year by year", title: "Every measure, in charts", sub: `Each chart is one measure for ${COVERED}, ${AREAS.map(a => a.name).join(" and ")}, from one government source named above its group. Underlined terms link to plain definitions.`, body: measuresTable(ms) })}
   ${panel({ kicker: "Latest", title: "Recent larger records", sub: `The newest records above set size limits (for example, penalties of $10,000 or more, or callers saying 100+ gallons reached water). <a href="/about#size">How the limits work</a>.`, body: feedList(notable.rows) + `<div class="cta"><a class="more" href="/records">Every record, newest first →</a></div>` })}
   ${panel({ kicker: "Reading these records", title: "Four things to know", body: THINGS_TO_KNOW })}
   ${panel({ kicker: "Go deeper", title: "Find what you're looking for", body: GO_DEEPER })}`;
-  return page({ title: `${SITE}: chemical release, incident and enforcement records on the lower Mississippi`, shortTitle: `${SITE}: river parish environmental records`, path: "/", hero, body,
-    description: "Plain-language summaries of chemical release reports, incident reports and enforcement records from EPA and the National Response Center for the Louisiana river parishes from Baton Rouge to the Gulf." });
+  return page({ title: `${SITE}: chemical release, incident and enforcement records on the lower Mississippi and around Lake Charles`, shortTitle: `${SITE}: Louisiana parish environmental records`, path: "/", hero, body,
+    description: "Plain-language summaries of chemical release reports, incident reports and enforcement records from EPA and the National Response Center for Louisiana parishes along the Mississippi River from Pointe Coupee to the Gulf, and around Lake Charles." });
 }
 const GO_DEEPER = `<ul class="godeep">
-  <li><a href="/parishes">My parish</a><span>What has been reported in each river parish</span></li>
+  <li><a href="/parishes">My parish</a><span>What has been reported in each parish this site covers</span></li>
   <li><a href="/facilities">Facilities</a><span>Every plant that files chemical release reports, A to Z</span></li>
   <li><a href="/chemicals">Chemicals</a><span>What each chemical is, and where it was reported</span></li>
   <li><a href="/numbers">The numbers in detail</a><span>Every measure by year, and the largest reported changes</span></li>
@@ -280,7 +281,7 @@ export async function numbersPage() {
   const lastOf = (pts: Pt[]) => pts.filter(p => !p.note && p.v !== null).at(-1);
   const trioCells: Cell[] = [
     { id: "releases", kicker: "Toxics Release Inventory", title: "Pounds facilities reported releasing to air and water", pts: triPts, unit: "lb", fmt: n => `${short(n)} lb`, src: SRC_TRI,
-      note: "Summed across all TRI-listed chemicals from every TRI form in the eleven river parishes. Facilities' own reported figures, compiled by EPA; a total of pounds across different chemicals is not a measure of risk. Year-to-year changes can reflect production, estimation method or reporting." },
+      note: "Summed across all TRI-listed chemicals from every TRI form in ${COVERED}. Facilities' own reported figures, compiled by EPA; a total of pounds across different chemicals is not a measure of risk. Year-to-year changes can reflect production, estimation method or reporting." },
     { id: "spills", kicker: "National Response Center", title: "Incident reports made to the NRC", pts: nrcPts, unit: "reports", fmt: n => fmtNum(n), src: SRC_NRC,
       note: "Initial reports of possible oil and chemical incidents, made to the NRC (run by the U.S. Coast Guard). Not verified when published; some describe incidents with no release.",
       extra: lastOf(nrcBig) ? `<p class="note">${lastOf(nrcBig)!.x}: in ${fmtNum(lastOf(nrcBig)!.v)} reports the caller said 100+ gallons reached water.</p>` : "" },
@@ -289,25 +290,25 @@ export async function numbersPage() {
       extra: lastOf(ePen) ? `<p class="note">Penalties listed, ${lastOf(ePen)!.x}: ${fmtMoney(lastOf(ePen)!.v)}.</p>` : "" },
   ];
   const body = `<div class="crumb"><a href="/">Home</a></div><h1>The numbers in detail</h1>
-  <p class="lead">Every measure this site tracks for the eleven river parishes, year by year, with its source and method. For a shorter summary, see the <a href="/">home page</a>.</p>
+  <p class="lead">Every measure this site tracks for ${COVERED} (${AREAS.map(a => a.name).join(" and ")}), year by year, with its source and method. For a shorter summary, see the <a href="/">home page</a>.</p>
   ${trio(trioCells)}
-  ${panel({ id: "measures", kicker: "Eleven river parishes", title: "The records in numbers", sub: "The same measures appear on every parish page. Each comes from one government source, named above each group; this site only adds them up.", body: measuresTable(ms) })}
+  ${panel({ id: "measures", kicker: `All ${N_PARISHES_WORD} parishes`, title: "The records in numbers", sub: "The same measures appear on every parish page. Each comes from one government source, named above each group; this site only adds them up.", body: measuresTable(ms) })}
   ${panel({ kicker: `Toxics Release Inventory · ${hi}`, title: "Reported increases in releases to water", sub: `Facility and chemical pairs with the biggest rise in pounds reported released to water from ${hi - 1} to ${hi}, as the facilities reported them to EPA. Changes from year to year can reflect changes in a facility's production, estimation method or reporting, not only in releases. The small chart shows ${lo}–${hi}; a flat gray mark means no form that year.`, body: increaseList(incW, "water", lo) })}
   ${panel({ kicker: `Toxics Release Inventory · ${hi}`, title: "Reported increases in releases to air", sub: `Same method, for reported fugitive and stack air releases. Changes from year to year can reflect changes in a facility's production, estimation method or reporting, not only in releases.`, body: increaseList(incA, "air", lo) + `<div class="cta"><a class="more" href="/facilities">Facility directory →</a></div>` })}`;
-  return page({ title: "The numbers in detail: river parish environmental records by year", shortTitle: "The numbers in detail", path: "/numbers", body,
-    description: "Year-by-year measures of reported chemical releases, NRC incident reports, enforcement, inspections and water-permit values for the Louisiana river parishes, each with its government source." });
+  return page({ title: "The numbers in detail: Louisiana parish environmental records by year", shortTitle: "The numbers in detail", path: "/numbers", body,
+    description: "Year-by-year measures of reported chemical releases, NRC incident reports, enforcement, inspections and water-permit values for the Louisiana parishes this site covers, along the Mississippi River and around Lake Charles, each with its government source." });
 }
 
 // ---------- companies ----------
 export async function facilities(_u: URL) {
   const list = await db.facilityDirectory();
   const body = `<h1>Facilities</h1>
-  <section class="panel"><p class="lead">Every plant in the eleven river parishes that has filed a yearly chemical release report with EPA. Open one to see what it reported, year by year, and any enforcement actions listed for it.</p>
+  <section class="panel"><p class="lead">Every plant in ${COVERED} that has filed a yearly chemical release report with EPA. Open one to see what it reported, year by year, and any enforcement actions listed for it.</p>
   <p class="sub">The list is alphabetical on purpose: this site does not rank facilities. Pounds alone do not show how harmful a release was, and different chemicals cannot be fairly compared by weight. Each record links to the agency source for the full details.</p>
-  <p class="note">${list.length} facilities in the river parishes that filed EPA Toxics Release Inventory forms in the years loaded on this site, in alphabetical order.</p>
+  <p class="note">${list.length} facilities in ${COVERED} that filed EPA Toxics Release Inventory forms in the years loaded on this site, in alphabetical order.</p>
   <table><thead><tr><th>Facility</th><th>Parish</th><th class="n">TRI reporting years</th><th class="n">Forms</th></tr></thead><tbody>
   ${list.map((r: any) => `<tr><td><a href="${esc(facilityPath(r.trifd, r.facility_name))}">${esc(softCase(r.facility_name))}</a><div class="note">${[town(r.city), r.parent_co ? `Parent company listed: ${softCase(r.parent_co)}` : ""].filter(Boolean).map(esc).join(" · ")}</div></td><td>${esc(PARISH_LABEL(r.parish).replace(" Parish", ""))}</td><td class="n">${r.first_year === r.last_year ? r.first_year : `${r.first_year}–${r.last_year}`}</td><td class="n">${fmtNum(r.forms)}</td></tr>`).join("")}</tbody></table></section>`;
-  return page({ title: "Facilities: reported chemical release data, Louisiana river parishes", shortTitle: "Facilities: chemical release records, river parishes", path: "/facilities", body, description: "Directory of facilities along the lower Mississippi in Louisiana that filed EPA Toxics Release Inventory reports, with links to each facility's records." });
+  return page({ title: "Facilities: reported chemical release data, Louisiana parishes", shortTitle: "Facilities: chemical release records", path: "/facilities", body, description: "Directory of facilities along the Mississippi River in Louisiana and around Lake Charles that filed EPA Toxics Release Inventory reports, with links to each facility's records." });
 }
 
 // <title> for a facility page: the name people search for plus the town, which most searches include
