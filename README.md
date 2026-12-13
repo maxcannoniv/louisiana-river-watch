@@ -50,6 +50,7 @@ Records are stored as the source states them. Labels such as "company-reported" 
 - Topic pages (`src/site/topics.ts`): `/dow-hahnville-1-4-dioxane` (Union Carbide St. Charles Operations 1,4-dioxane records, hand-checked figures and a dated timeline) and `/1-4-dioxane-louisiana-river-parishes` (all 1,4-dioxane TRI reporters in scope, computed from the database).
 - `INDEXING=topics` makes only the topic pages and the 2024 Union Carbide 1,4-dioxane TRI record indexable (robots.txt allows just those, sitemap lists just those); everything else stays noindex. `INDEXNOW_KEY` serves the IndexNow key file; `bun src/site/indexnow.ts` pings Bing/IndexNow for the topic pages.
 - `CF_BEACON_TOKEN` (optional) adds the cookie-free Cloudflare Web Analytics beacon to every page and switches the About privacy line to say so. Unset = no analytics.
+- `ANALYTICS_EXCLUDE_IPS` (optional) comma-separated IPs whose page views leave out the beacon (read from `CF-Connecting-IP`). An entry ending in `.` or `:` is a prefix, e.g. an IPv6 /64. Browsers can also opt out with `?notrack=1` (undo with `?notrack=0`).
 - NRC free-text descriptions are never shown (they can hold personal names).
 
 Filter pages (`src/site/filters.ts`): `/filters` guide, `/1-4-dioxane-water-filters`, and a "Home water and air filters" section on each chemical page, fed by the checked `ROWS` table (keyed by CAS). Add a chemical only after its claims are confirmed in the fact-check sheet; update `CHECKED` on each quarterly recheck.

@@ -4,7 +4,7 @@ import { BASELINE_YEAR, ECHO_YEARS } from "../baseline.ts";
 import { sql } from "bun";
 import * as db from "./db.ts";
 import { contactBody, handleContact, turnstileOn } from "./contact.ts";
-import { page, feedList, filtersForm, notableToggle, pager, triPage, echoPage, nrcPage, recordPath, INDEXING, INDEX_TOPICS, TOPIC_PATHS, indexable, SITE, SOURCE_LABEL, CF_BEACON } from "./render.ts";
+import { page, feedList, filtersForm, notableToggle, pager, triPage, echoPage, nrcPage, recordPath, INDEXING, INDEX_TOPICS, TOPIC_PATHS, indexable, SITE, SOURCE_LABEL, CF_BEACON, BEACON } from "./render.ts";
 import * as bp from "./bigpicture.ts";
 import { dowPage, regionPage, DOW_PATH, REGION_PATH } from "./topics.ts";
 import { chemicalsIndexPage, chemicalPage, chemicalSlugs, chemLinkMap } from "./chemicals.ts";
@@ -188,6 +188,19 @@ ${turnstileOn() ? `<li>To block automated spam, the contact page (and only that 
   return notFound();
 }
 
+// Owner IPs (e.g. Max's home connection) get pages without the analytics beacon. ANALYTICS_EXCLUDE_IPS is a
+// comma-separated list; an entry ending in "." or ":" is a prefix (e.g. an IPv6 /64 like "2600:1700:aaaa:bbbb:").
+const EXCLUDE_IPS = (Bun.env.ANALYTICS_EXCLUDE_IPS || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+const excludedIp = (req: Request) => {
+  const ip = (req.headers.get("cf-connecting-ip") || "").trim().toLowerCase();
+  return !!ip && EXCLUDE_IPS.some((e) => /[.:]$/.test(e) ? ip.startsWith(e) : ip === e);
+};
+async function dropBeacon(res: Response) {
+  if (!BEACON || !(res.headers.get("content-type") || "").startsWith("text/html")) return res;
+  const h = new Headers(res.headers); h.set("cache-control", "private, no-store");
+  return new Response((await res.text()).replace(BEACON, ""), { status: res.status, headers: h });
+}
+
 const server = Bun.serve({
   port: Number(Bun.env.PORT) || 3000,
   async fetch(req) {
@@ -203,7 +216,7 @@ const server = Bun.serve({
       const p = decodeURIComponent(new URL(req.url).pathname);
       const ok = res.status === 200 && (indexable(p) || p === "/robots.txt" || p === "/sitemap.xml" || (INDEXNOW_KEY && p === `/${INDEXNOW_KEY}.txt`));
       if (!ok) res.headers.set("x-robots-tag", "noindex, nofollow");
-      return res;
+      return EXCLUDE_IPS.length && excludedIp(req) ? await dropBeacon(res) : res;
     }
     catch (e) { console.error(new Date().toISOString(), req.url, e); return new Response("Something went wrong loading this page.", { status: 500, headers: { "content-type": "text/plain" } }); }
   },
