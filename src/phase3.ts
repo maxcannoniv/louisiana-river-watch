@@ -188,7 +188,7 @@ async function loadRiverFacilities() {
     for (const id of (o.NPDES_IDS || "").split(/\s+/)) if (id) byNpdes.set(id, f);
     for (const id of (o.RCRA_IDS || "").split(/\s+/)) if (id) byRcra.set(id, f);
   }
-  console.log(`ECHO Exporter: ${byReg.size} river-parish facilities; ${byAir.size} air, ${byNpdes.size} NPDES, ${byRcra.size} RCRA IDs`);
+  console.log(`ECHO Exporter: ${byReg.size} covered-parish facilities; ${byAir.size} air, ${byNpdes.size} NPDES, ${byRcra.size} RCRA IDs`);
   return { byAir, byNpdes, byRcra, byReg };
 }
 const agencyOf = (flag: string) => { const s = (flag || "").trim().toUpperCase(); return s === "B" ? "EPA and State" : s.startsWith("E") ? "EPA" : s.startsWith("S") ? "State" : s.startsWith("L") ? "Local" : s || null; };
@@ -216,7 +216,7 @@ export async function collectInspections() {
 }
 
 // ---------- DMR values above permit limits ----------
-// Individual NPDES permits (LA0...) at river-parish facilities, from ECHO's effluent chart service, which returns every
+// Individual NPDES permits (LA0...) at covered-parish facilities, from ECHO's effluent chart service, which returns every
 // DMR value with its limit; ECHO marks a value over its limit with an exceedance percentage.
 export async function collectDmr() {
   const from = since(); const { byNpdes } = await riverFacilities();
@@ -262,11 +262,14 @@ export async function collectDmr() {
   return `${permits.size} permits, ${ex} DMR values above limits since ${from}, ${failed} failed`;
 }
 
-// Runs a weekly load only if it has not succeeded in the last 6 days (FORCE=1 overrides).
-export async function weekly(name: string, fn: () => Promise<string>) {
+// Runs a weekly load only if it has not succeeded in the last 6 days (FORCE=1 overrides). A parish-scoped load
+// (inspections, DMR) also runs when a parish was added to scope_parishes after its last success, so new parishes
+// get their full history on the next run.
+export async function weekly(name: string, fn: () => Promise<string>, scoped = false) {
   if (env.FORCE !== "1") {
     const [r] = await sql`SELECT max(finished_at) t FROM collector_runs WHERE source = ${name} AND status = 'ok'`;
-    if (r?.t && Date.now() - new Date(r.t).getTime() < 6 * 86400000) return `skipped (last ok ${new Date(r.t).toISOString().slice(0, 10)})`;
+    const [n] = scoped && r?.t ? await sql`SELECT count(*)::int n FROM scope_parishes WHERE added_at > ${r.t}` : [{ n: 0 }];
+    if (r?.t && !n.n && Date.now() - new Date(r.t).getTime() < 6 * 86400000) return `skipped (last ok ${new Date(r.t).toISOString().slice(0, 10)})`;
   }
   return await fn();
 }
