@@ -17,7 +17,10 @@ export const INDEXING = Bun.env.INDEXING === "on";
 const GSV = Bun.env.GOOGLE_SITE_VERIFICATION || ""; // Search Console HTML-tag verification token
 // Cloudflare Web Analytics site token (cookie-free, aggregate page-view counts). Unset = no beacon.
 export const CF_BEACON = Bun.env.CF_BEACON_TOKEN || "";
-const BEACON = CF_BEACON ? `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='${esc(JSON.stringify({ token: CF_BEACON }))}'></script>` : "";
+// Owner opt-out: visiting any page with ?notrack=1 stores a flag in this browser's localStorage and the
+// beacon is not loaded on that browser from then on (?notrack=0 undoes it). No cookie, nothing sent anywhere.
+const BEACON_ATTR = JSON.stringify(JSON.stringify({ token: CF_BEACON })).replace(/</g, "\\u003c");
+const BEACON = CF_BEACON ? `<script>(()=>{const k='lrw_notrack';try{const p=new URLSearchParams(location.search).get('notrack');if(p==='1'||p==='0'){p==='1'?localStorage.setItem(k,'1'):localStorage.removeItem(k);const n=document.createElement('div');n.textContent=p==='1'?'Analytics off for this browser':'Analytics back on for this browser';n.style.cssText='position:fixed;bottom:12px;left:12px;z-index:9999;background:#222;color:#fff;padding:6px 10px;border-radius:4px;font:13px sans-serif';document.body.appendChild(n);setTimeout(()=>n.remove(),4000)}if(localStorage.getItem(k))return}catch(e){}const s=document.createElement('script');s.defer=true;s.src='https://static.cloudflareinsights.com/beacon.min.js';s.setAttribute('data-cf-beacon',${BEACON_ATTR});document.head.appendChild(s)})()</script>` : "";
 export const INDEX_TOPICS = INDEXING || Bun.env.INDEXING === "topics";
 export const TOPIC_PATHS = ["/dow-hahnville-1-4-dioxane", "/1-4-dioxane-louisiana-river-parishes"];
 export const TOPIC_RECORD_PREFIXES = ["/records/tri/1324222834780"]; // Union Carbide St. Charles, 1,4-dioxane, TRI 2024
