@@ -16,6 +16,30 @@ function limited(ip: string) {
   return recent.length > 5;
 }
 
+// Spam protection: a hidden honeypot field and a minimum fill time drop simple bots silently.
+// Cloudflare Turnstile is added when TURNSTILE_SITE_KEY and TURNSTILE_SECRET are set on the site service;
+// without them the form works as before.
+const TS_SITE = () => Bun.env.TURNSTILE_SITE_KEY || "";
+const TS_SECRET = () => Bun.env.TURNSTILE_SECRET || "";
+export const turnstileOn = () => !!(TS_SITE() && TS_SECRET());
+const MIN_FILL_MS = 3000;
+
+async function turnstileOk(token: string, ip: string): Promise<boolean> {
+  if (!token || token.length > 2048) return false;
+  const body = new URLSearchParams({ secret: TS_SECRET(), response: token });
+  if (ip !== "unknown") body.set("remoteip", ip);
+  try {
+    const r = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body, signal: AbortSignal.timeout(8000) });
+    const j: any = await r.json();
+    if (!j.success) console.log(new Date().toISOString(), "contact turnstile rejected", (j["error-codes"] || []).join(","));
+    return !!j.success;
+  } catch (e) {
+    // If Cloudflare cannot be reached, let the message through (honeypot and rate limit still apply) rather than block real people.
+    console.error(new Date().toISOString(), "contact turnstile unreachable", e);
+    return true;
+  }
+}
+
 const TOPICS: [string, string][] = [["correction", "Report an error or correction"], ["question", "Question about the data"], ["other", "Other"]];
 
 export function contactBody(state: "form" | "sent" | "error" = "form", msg = "", prefill: Record<string, string> = {}) {
@@ -31,10 +55,12 @@ ${state === "error" ? `<p class="err" role="alert"><strong>Not sent.</strong> ${
 <label>Your name (optional)<input name="name" maxlength="120" value="${v("name")}"></label>
 <label>Your email, if you want a reply (optional)<input name="email" type="email" maxlength="200" value="${v("email")}"></label>
 <label class="hp" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label>
+<input type="hidden" name="t" value="${Date.now()}">
+${turnstileOn() ? `<div class="cf-turnstile" data-sitekey="${esc(TS_SITE())}" data-action="contact"></div>` : ""}
 <button type="submit">Send message</button>
 <p class="note">What you send is stored privately and used only to review and answer your message. It is not published. See <a href="/about#privacy">Privacy</a>.</p>
 </form>
-<script>document.querySelector("form.contact").addEventListener("submit",function(){var b=this.querySelector("button");b.disabled=true;b.textContent="Sending…"});</script>`;
+<script>document.querySelector("form.contact").addEventListener("submit",function(){var b=this.querySelector("button");b.disabled=true;b.textContent="Sending…"});</script>${turnstileOn() ? `<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>` : ""}`;
 }
 
 export const CONTACT_CSS = `form.contact{display:grid;gap:14px;max-width:640px}form.contact label{display:grid;gap:4px;font:.88rem var(--sans);color:var(--muted)}form.contact input,form.contact select,form.contact textarea{font:1rem var(--serif);color:var(--ink);padding:8px 10px;border:1px solid #c9c6ba;border-radius:2px;background:#fff}form.contact button{justify-self:start;padding:9px 20px;background:var(--ink);color:var(--bg);border:1px solid var(--ink);border-radius:2px;font:.95rem var(--sans);cursor:pointer}form.contact .hp{position:absolute;left:-9999px}form.contact button:disabled{opacity:.6;cursor:wait}.sent{display:flex;gap:16px;align-items:flex-start;background:#eaf7ee;border:1px solid #9fd8b0;border-radius:2px;padding:18px 20px;margin-bottom:16px}.sent h1{margin:0 0 6px;font-size:1.6rem}.sent p{margin:0}.sent .tick{flex:none;width:40px;height:40px;border-radius:50%;background:#1f8a4c;color:#fff;display:grid;place-items:center;font-size:1.3rem;font-weight:700}.err{background:#fdecec;border:1px solid #f1a9a9;border-radius:2px;padding:12px 14px}`;
@@ -46,10 +72,16 @@ export async function handleContact(req: Request): Promise<{ state: "sent" | "er
   if (!f) return { state: "error", msg: "The form could not be read. Please try again." };
   const g = (k: string, max: number) => String(f.get(k) ?? "").trim().slice(0, max);
   const d = { topic: g("topic", 20), name: g("name", 120), email: g("email", 200), page_url: g("page_url", 300), message: g("message", 5000) };
-  if (g("website", 200)) return { state: "sent" }; // honeypot: quietly drop bots
-  if (!d.message) return { state: "error", msg: "Please write a message.", prefill: d };
   const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "unknown";
+  const t = Number(g("t", 20));
+  if (g("website", 200) || (t > 0 && Date.now() - t < MIN_FILL_MS)) { // honeypot / too fast: quietly drop bots
+    console.log(new Date().toISOString(), "contact dropped as bot");
+    return { state: "sent" };
+  }
+  if (!d.message) return { state: "error", msg: "Please write a message.", prefill: d };
   if (limited(ip)) return { state: "error", msg: "Too many messages from this connection. Please try again later.", prefill: d };
+  if (turnstileOn() && !(await turnstileOk(g("cf-turnstile-response", 4096), ip)))
+    return { state: "error", msg: "The spam check did not go through. Please complete the check above the Send button and try again.", prefill: d };
   await ensure();
   const topic = TOPICS.some(([k]) => k === d.topic) ? d.topic : "other";
   await sql`INSERT INTO contact_messages (topic, name, email, page_url, message, ip, user_agent)
