@@ -1,6 +1,6 @@
 // Chemical pages: every chemical facilities in the covered parishes reported to TRI, alphabetically, and one page per chemical.
 // Chemicals may be described by their pounds; facilities on these pages are listed alphabetically, never ranked.
-import { COVERED, COVERED_SHORT } from "../scope.ts";
+import { COVERED, COVERED_SHORT, PLACES } from "../scope.ts";
 import * as db from "./db.ts";
 import { page, recordPath, clip } from "./render.ts";
 import { columns, type Pt } from "./charts.ts";
@@ -20,7 +20,7 @@ export async function chemicalsIndexPage() {
   <table><thead><tr><th>Chemical</th><th class="n">Facilities reporting (all years)</th><th class="n">Air and water, ${hi} (lb)</th><th>Years reported</th><th>TRI flags</th></tr></thead><tbody>
   ${rows.map((r: any) => `<tr><td><a href="${chemicalPath(r.chemical)}">${esc(r.chemical)}</a></td><td class="n">${fmtNum(r.facilities, 0)}</td><td class="n">${r.aw_latest === null ? "–" : fmtNum(r.aw_latest, 0)}</td><td>${r.first_year === r.last_year ? r.first_year : `${r.first_year}–${r.last_year}`}</td><td class="note">${flagsOf(r)}</td></tr>`).join("")}</tbody></table>
   <p class="note">${rows.length} chemicals. Pounds are the facilities' own reported figures, compiled by EPA. A dash means no form in pounds for ${hi}. Flags are fields in EPA's TRI data that describe the chemical's classification, not the effect of any release.</p>`;
-  return page({ title: "Chemicals reported in the Louisiana parishes this site covers (EPA TRI)", path: "/chemicals", body, description: "Every chemical facilities in the Louisiana parishes this site covers, along the Mississippi River and around Lake Charles, reported to the EPA Toxics Release Inventory, with yearly pounds and the facilities that reported each one." });
+  return page({ title: "Chemicals reported in the Louisiana parishes this site covers (EPA TRI)", path: "/chemicals", body, description: `Every chemical facilities in the Louisiana parishes this site covers, ${PLACES}, reported to the EPA Toxics Release Inventory, with yearly pounds and the facilities that reported each one.` });
 }
 
 export async function chemicalPage(slug: string): Promise<string | null> {

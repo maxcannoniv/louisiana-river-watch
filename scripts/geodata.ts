@@ -20,8 +20,15 @@ for (const f of counties.features) {
   parishRings.set(key(f.properties.NAME), polys.map(p => p[0])); // outer rings only (no holes in these parishes)
 }
 
-// Water lines per area, from Natural Earth (Mississippi in the 10m file; Calcasieu in the North America supplement).
-const WATER: Record<string, { file: any; names: string[] }> = { river: { file: rivers, names: ["Mississippi"] }, "lake-charles": { file: riversNa, names: ["Calcasieu"] } };
+// Water lines per area, from Natural Earth (the 10m rivers file, or the North America supplement for smaller rivers).
+const WATER: Record<string, { file: any; names: string[] }[]> = {
+  river: [{ file: rivers, names: ["Mississippi"] }],
+  "lake-charles": [{ file: riversNa, names: ["Calcasieu", "Mermentau"] }],
+  houma: [{ file: rivers, names: ["Bayou Lafourche"] }],
+  alexandria: [{ file: rivers, names: ["Red"] }],
+  monroe: [{ file: riversNa, names: ["Ouachita"] }],
+  shreveport: [{ file: rivers, names: ["Red"] }],
+};
 function lines(file: any, names: string[]): Ring[] {
   const out: Ring[] = [];
   for (const f of file.features) { if (!f.geometry || !names.includes(f.properties.name)) continue;
@@ -72,7 +79,7 @@ for (const a of AREAS) {
   const mx = (box.lon1 - box.lon0) * 0.08, my = (box.lat1 - box.lat0) * 0.08;
   const inside = ([lon, lat]: [number, number]) => lon >= box.lon0 - mx && lon <= box.lon1 + mx && lat >= box.lat0 - my && lat <= box.lat1 + my;
   const runs: Ring[] = [];
-  for (const l of lines(WATER[a.key]?.file ?? rivers, WATER[a.key]?.names ?? [])) { let cur: Ring = [];
+  for (const l of (WATER[a.key] ?? []).flatMap(w => lines(w.file, w.names))) { let cur: Ring = [];
     for (const pt of l) { if (inside(pt)) cur.push(pt); else { if (cur.length > 1) runs.push(cur); cur = []; } }
     if (cur.length > 1) runs.push(cur); }
   const water = runs.map(l => path(l, false)).join("");
