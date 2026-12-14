@@ -1,10 +1,9 @@
-// Regenerates src/site/geodata.ts: one map per area in src/scope.ts (parish outlines, label points, water lines).
+// Regenerates src/site/geodata.ts: one map of Louisiana, all 64 parishes (outlines, label points, water lines).
 // Usage: bun scripts/geodata.ts <geojson-counties-fips.json> <ne_10m_rivers_lake_centerlines.geojson> <ne_10m_rivers_north_america.geojson>
 //   counties: https://raw.githubusercontent.com/plotly/datasets/master/geojson-counties-fips.json (U.S. Census Bureau, 2010 cartographic)
 //   rivers:   https://github.com/nvkelso/natural-earth-vector/tree/master/geojson (Natural Earth, public domain)
 // ZIP points (LA_ZIPS) are carried over from the current file unchanged. Label points already in the file are kept
 // (stored as lon/lat), and new parishes get the centroid of their largest polygon.
-import { AREAS } from "../src/scope.ts";
 import * as old from "../src/site/geodata.ts";
 
 const [cf, rf, naf] = Bun.argv.slice(2);
@@ -20,15 +19,11 @@ for (const f of counties.features) {
   parishRings.set(key(f.properties.NAME), polys.map(p => p[0])); // outer rings only (no holes in these parishes)
 }
 
-// Water lines per area, from Natural Earth (the 10m rivers file, or the North America supplement for smaller rivers).
-const WATER: Record<string, { file: any; names: string[] }[]> = {
-  river: [{ file: rivers, names: ["Mississippi"] }],
-  "lake-charles": [{ file: riversNa, names: ["Calcasieu", "Mermentau"] }],
-  houma: [{ file: rivers, names: ["Bayou Lafourche"] }],
-  alexandria: [{ file: rivers, names: ["Red"] }],
-  monroe: [{ file: riversNa, names: ["Ouachita"] }],
-  shreveport: [{ file: rivers, names: ["Red"] }],
-};
+// Water lines on the state map, from Natural Earth (the 10m rivers file, and the North America supplement for smaller rivers).
+const WATER: { file: any; names: string[] }[] = [
+  { file: rivers, names: ["Mississippi", "Red", "Bayou Lafourche"] },
+  { file: riversNa, names: ["Atchafalaya River", "Ouachita", "Calcasieu"] },
+];
 function lines(file: any, names: string[]): Ring[] {
   const out: Ring[] = [];
   for (const f of file.features) { if (!f.geometry || !names.includes(f.properties.name)) continue;
@@ -59,27 +54,28 @@ for (const m of Object.values(old.MAPS)) for (const [p, ll] of Object.entries(m.
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const maps: Record<string, any> = {};
-for (const a of AREAS) {
-  const rings = a.parishes.flatMap(p => { const r = parishRings.get(p); if (!r) throw new Error(`no outline for ${p}`); return r; });
+// One map of the whole state: every parish is drawn; the site shades the ones not in scope.ts.
+const ALL = [...parishRings.keys()].sort();
+for (const a of [{ key: "la", parishes: ALL }]) {
+  const rings = a.parishes.flatMap(p => parishRings.get(p)!);
   const all = rings.flat(); let lon0 = Math.min(...all.map(p => p[0])), lon1 = Math.max(...all.map(p => p[0])), lat0 = Math.min(...all.map(p => p[1])), lat1 = Math.max(...all.map(p => p[1]));
   const padX = (lon1 - lon0) * 0.012, padY = (lat1 - lat0) * 0.012; lon0 -= padX; lon1 += padX; lat0 -= padY; lat1 += padY;
   const k = Math.cos(((lat0 + lat1) / 2) * Math.PI / 180), W = 1000, H = Math.round(W * (lat1 - lat0) / ((lon1 - lon0) * k));
   const box = { lon0: +lon0.toFixed(4), lon1: +lon1.toFixed(4), lat0: +lat0.toFixed(4), lat1: +lat1.toFixed(4), W, H };
   const proj = ([lon, lat]: [number, number]): [number, number] => [(lon - box.lon0) / (box.lon1 - box.lon0) * W, (box.lat1 - lat) / (box.lat1 - box.lat0) * H];
-  const path = (r: Ring, closed: boolean) => { const s = simplify(r.map(proj), 0.9); return "M" + s.map(([x, y]) => `${r1(x)},${r1(y)}`).join("L") + (closed ? "Z" : ""); };
+  const path = (r: Ring, closed: boolean) => { const s = simplify(r.map(proj), 0.2); return "M" + s.map(([x, y]) => `${r1(x)},${r1(y)}`).join("L") + (closed ? "Z" : ""); };
   const paths: Record<string, string> = {}, labels: Record<string, [number, number]> = {}, labelLonLat: Record<string, [number, number]> = {};
   for (const p of a.parishes) {
     const rs = parishRings.get(p)!.filter(r => r.length > 3);
-    paths[p] = rs.filter(r => area(r.map(proj)) > 2).map(r => path(r, true)).join("");
+    paths[p] = rs.filter(r => area(r.map(proj)) > 0.3).map(r => path(r, true)).join("");
     const ll = oldLabelLonLat.get(p) ?? centroid(rs.slice().sort((x, y) => area(y) - area(x))[0]);
     labelLonLat[p] = [+ll[0].toFixed(4), +ll[1].toFixed(4)];
     const [x, y] = proj(ll); labels[p] = [Math.round(x), Math.round(y)];
   }
-  // Keep only the stretches of water inside the box (plus a margin), so the path stays small.
-  const mx = (box.lon1 - box.lon0) * 0.08, my = (box.lat1 - box.lat0) * 0.08;
+  const mx = (box.lon1 - box.lon0) * 0.02, my = (box.lat1 - box.lat0) * 0.02;
   const inside = ([lon, lat]: [number, number]) => lon >= box.lon0 - mx && lon <= box.lon1 + mx && lat >= box.lat0 - my && lat <= box.lat1 + my;
   const runs: Ring[] = [];
-  for (const l of (WATER[a.key] ?? []).flatMap(w => lines(w.file, w.names))) { let cur: Ring = [];
+  for (const l of WATER.flatMap(w => lines(w.file, w.names))) { let cur: Ring = [];
     for (const pt of l) { if (inside(pt)) cur.push(pt); else { if (cur.length > 1) runs.push(cur); cur = []; } }
     if (cur.length > 1) runs.push(cur); }
   const water = runs.map(l => path(l, false)).join("");
@@ -91,7 +87,7 @@ const out = `// Generated by scripts/geodata.ts (do not edit by hand). Sources:
 // - Parish outlines: U.S. Census Bureau county boundaries (2010 cartographic), via plotly/datasets geojson-counties-fips.json, simplified.
 // - Water lines: Natural Earth 1:10m rivers and lake centerlines, and the 1:10m North America rivers supplement (public domain), simplified.
 // - ZIP locations: U.S. Census Bureau 2010 ZCTA internal points (INTPTLAT10/INTPTLON10) for Louisiana, via OpenDataDE/State-zip-code-GeoJSON.
-// Projection: equirectangular, longitude scaled by cos(mid-latitude); each map's box maps lon/lat to its SVG viewBox. One map per area in scope.ts.
+// Projection: equirectangular, longitude scaled by cos(mid-latitude); the box maps lon/lat to the SVG viewBox. One map of the state; parishes outside scope.ts are shaded by the site.
 export type Box = { lon0: number; lon1: number; lat0: number; lat1: number; W: number; H: number };
 export type AreaMap = { box: Box; paths: Record<string, string>; labels: Record<string, [number, number]>; labelLonLat: Record<string, [number, number]>; water: string };
 export const MAPS: Record<string, AreaMap> = ${JSON.stringify(maps)};

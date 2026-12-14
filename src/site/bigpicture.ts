@@ -1,7 +1,7 @@
 // Big-picture pages: home, companies, facility, parish overview. Every figure is computed from the stored records,
 // with the method stated beside it. Words stay neutral: "reported", "listed", never judgment.
 import { BASELINE_YEAR } from "../baseline.ts";
-import { AREAS, COVERED, WHERE, N_PARISHES_WORD, PLACES, AREA_NAMES } from "../scope.ts";
+import { COVERED, N_PARISHES_WORD, PLACES } from "../scope.ts";
 import * as db from "./db.ts";
 import { page, feedList, recordPath, SITE, TRI_CONTEXT, clip, BASE, SRC as SRC_LD, type Loaded } from "./render.ts";
 import { columns, spark, meter, type Pt } from "./charts.ts";
@@ -154,11 +154,11 @@ function trio(cells: Cell[]) {
   <p class="how trio-how">How to read these charts: each bar is one year, and the number above it is that year's total. Bars start at zero, and each chart has its own scale. A lighter bar is a year still in progress, labeled with the last date in the data. "Show as table" lists every value.</p>`;
 }
 const SRC_TRI = SRC["Toxics Release Inventory"], SRC_NRC = SRC["National Response Center"], SRC_ECHO = SRC["EPA ECHO"];
-async function mapFor(parish?: string, area?: string) {
+async function mapFor(parish?: string) {
   const y = new Date().getUTCFullYear() - 1; const { fac, nrc } = await db.mapPoints(y, parish);
   const pts: MapPt[] = [...fac.map((f: any) => ({ lat: Number(f.lat), lon: Number(f.lon), kind: "fac" as const, label: softCase(f.facility_name), href: facilityPath(f.trifd, f.facility_name) })),
     ...nrc.map((r: any) => ({ lat: Number(r.lat), lon: Number(r.lon), kind: "nrc" as const, label: `NRC report ${r.seqnos}, ${fmtDate(r.incident_at)}${r.nearest_city ? `, near ${softCase(r.nearest_city)}` : ""}`, href: recPath("nrc", r.seqnos, [r.incident_type, r.nearest_city, isoDate(r.incident_at)]) }))];
-  return riverMap({ parish, area, points: pts, nrcYear: String(y), id: parish ? "mp" : `mh-${area || "river"}` });
+  return riverMap({ parish, points: pts, nrcYear: String(y), id: parish ? "mp" : "mh" });
 }
 
 // ---------- inspections and water-permit values (facility pages) ----------
@@ -247,13 +247,12 @@ export async function home() {
   const hero = `<h1>What's being reported ${PLACES}?</h1>
   <p>Plants ${PLACES} have to report some of the chemicals they release. Government agencies also log calls about possible oil or chemical releases, and the enforcement actions they take. This site gathers those public records in one place, in plain language, with a link to the original for every one.</p>
   <form class="zip" method="get" action="/near"><label for="hzip">See what's near you: enter a Louisiana ZIP code</label><div><input id="hzip" name="zip" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="70057" autocomplete="postal-code" required><button type="submit">Look up</button></div></form>
-  ${AREAS.map(a => `<p class="pq">${esc(a.name)}: ${parishes.filter(p => a.parishes.includes(p)).map(p => `<a href="/parishes/${parishSlug(p)}">${esc(PARISH_LABEL(p).replace(" Parish", ""))}</a>`).join(" · ")}</p>`).join("")}`;
+  <p class="pq">Parishes covered: ${parishes.map(p => `<a href="/parishes/${parishSlug(p)}">${esc(PARISH_LABEL(p).replace(" Parish", ""))}</a>`).join(" · ")}</p>`;
   const where = COVERED;
   const body = `<style>${FEATURE_CSS}${BASICS_CSS}</style>${dowFeature()}
   ${panel({ kicker: "The basics", title: "The most recent full year, in three numbers", body: basics(areaBasics(ms, where, { tri: ["/chemicals", "Which chemicals"], nrc: ["/records?source=nrc", "See the reports"], echo: ["/records?source=echo", "See the actions"] })) + BASICS_HOW })}
-  ${panel({ id: "map", kicker: "Where", title: "Where the facilities are", sub: `Each dot is a plant that files chemical release reports. Click a parish or a dot to see its records.`, body: await (async () => { const maps = await Promise.all(AREAS.map(async a => `<div><h3 class="maparea">${esc(a.name)}</h3>${await mapFor(undefined, a.key)}</div>`));
-    return maps[0] + `<div class="mapgrid">${maps.slice(1).join("")}</div>`; })() })}
-  ${panel({ id: "measures", kicker: "Year by year", title: "Every measure, in charts", sub: `Each chart is one measure for ${COVERED} (the ${AREA_NAMES}), from one government source named above its group. Underlined terms link to plain definitions.`, body: measuresTable(ms) })}
+  ${panel({ id: "map", kicker: "Where", title: "Where the facilities are", sub: `Each dot is a plant that files chemical release reports. Click a parish or a dot to see its records.`, body: await mapFor() })}
+  ${panel({ id: "measures", kicker: "Year by year", title: "Every measure, in charts", sub: `Each chart is one measure for ${COVERED}, from one government source named above its group. Underlined terms link to plain definitions.`, body: measuresTable(ms) })}
   ${panel({ kicker: "Latest", title: "Recent larger records", sub: `The newest records above set size limits (for example, penalties of $10,000 or more, or callers saying 100+ gallons reached water). <a href="/about#size">How the limits work</a>.`, body: feedList(notable.rows) + `<div class="cta"><a class="more" href="/records">Every record, newest first →</a></div>` })}
   ${panel({ kicker: "Reading these records", title: "Four things to know", body: THINGS_TO_KNOW })}
   ${panel({ kicker: "Go deeper", title: "Find what you're looking for", body: GO_DEEPER })}`;
@@ -291,7 +290,7 @@ export async function numbersPage() {
       extra: lastOf(ePen) ? `<p class="note">Penalties listed, ${lastOf(ePen)!.x}: ${fmtMoney(lastOf(ePen)!.v)}.</p>` : "" },
   ];
   const body = `<div class="crumb"><a href="/">Home</a></div><h1>The numbers in detail</h1>
-  <p class="lead">Every measure this site tracks for ${COVERED} (the ${AREA_NAMES}), year by year, with its source and method. For a shorter summary, see the <a href="/">home page</a>.</p>
+  <p class="lead">Every measure this site tracks for ${COVERED}, year by year, with its source and method. For a shorter summary, see the <a href="/">home page</a>.</p>
   ${trio(trioCells)}
   ${panel({ id: "measures", kicker: `All ${N_PARISHES_WORD} parishes`, title: "The records in numbers", sub: "The same measures appear on every parish page. Each comes from one government source, named above each group; this site only adds them up.", body: measuresTable(ms) })}
   ${panel({ kicker: `Toxics Release Inventory · ${hi}`, title: "Reported increases in releases to water", sub: `Facility and chemical pairs with the biggest rise in pounds reported released to water from ${hi - 1} to ${hi}, as the facilities reported them to EPA. Changes from year to year can reflect changes in a facility's production, estimation method or reporting, not only in releases. The small chart shows ${lo}–${hi}; a flat gray mark means no form that year.`, body: increaseList(incW, "water", lo) })}
