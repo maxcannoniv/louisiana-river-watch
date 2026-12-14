@@ -7,7 +7,7 @@ import { CONTACT_CSS } from "./contact.ts";
 import { whatIs, LABEL_TERM, term, EXPLAIN_CSS } from "./explain.ts";
 import { MAP_CSS } from "./map.ts";
 import { PAGE_SIZE } from "./db.ts";
-import { AREAS, WHERE, PLACES } from "../scope.ts";
+import { PLACES } from "../scope.ts";
 
 export const SITE = "Louisiana River Watch";
 export const BASE = (Bun.env.SITE_URL || "https://louisianariverwatch.com").replace(/\/$/, "");
@@ -231,7 +231,7 @@ export function filtersForm(f: Filters, parishes: string[], bodies: { name: stri
   const years = Array.from({ length: yearNow - 2019 }, (_, i) => String(yearNow - i));
   return `<form class="filters" method="get" action="${esc(action)}">
   <label>Source<select name="source">${opt("", "All sources", f.source || "")}${opt("tri", "EPA TRI (annual facility reports)", f.source)}${opt("echo", "EPA ECHO (enforcement)", f.source)}${opt("nrc", "NRC (initial incident reports)", f.source)}</select></label>
-  ${action === "/records" ? `<label>Parish<select name="parish">${opt("", "All parishes covered", f.parish || "")}${AREAS.map(a => `<optgroup label="${esc(a.name)}">${parishes.filter(p => a.parishes.includes(p)).map(p => opt(parishSlug(p), PARISH_LABEL(p), f.parish ? parishSlug(f.parish) : "")).join("")}</optgroup>`).join("")}</select></label>` : ""}
+  ${action === "/records" ? `<label>Parish<select name="parish">${opt("", "All parishes covered", f.parish || "")}${parishes.map(p => opt(parishSlug(p), PARISH_LABEL(p), f.parish ? parishSlug(f.parish) : "")).join("")}</select></label>` : ""}
   <label>Year<select name="year">${opt("", "All years", f.year ? "" : "")}${years.map(y => opt(y, y, f.year ? String(f.year) : "")).join("")}</select></label>
   <label>Water<select name="water">${opt("", "All records", f.water || "")}${opt("any", "Released to / reached water", f.water)}${bodies.map(b => opt(b.name, softCase(b.name) + " (NRC)", f.water)).join("")}</select></label>
   <label class="q">Facility, chemical or place<input type="search" name="q" value="${esc(f.q || "")}" placeholder="e.g. Union Carbide, benzene"></label>
@@ -306,7 +306,7 @@ export const ENF_CONTEXT = `<p>Enforcement and compliance records can describe d
 export const NRC_CONTEXT = `<p>NRC entries are initial reports received by the National Response Center and forwarded to appropriate authorities. They may reflect information supplied by a caller or reporting party and may not have been independently verified or investigated when published. An entry is not, by itself, a finding that a release occurred, that a named facility was responsible, or that environmental harm resulted. Consult the original NRC report and relevant agency follow-up for additional information.</p>`;
 const penaltyText = (p: any) => (Number(p) > 0 ? fmtMoney(p) : "none listed ($0 in ECHO)");
 
-// "Where this fits": the same chemical and year in the parish, its area (from scope.ts) and Louisiana. Same three levels on every
+// "Where this fits": the same chemical and year in the parish, all the parishes this site covers and Louisiana. Same three levels on every
 // TRI record, computed by one rule, so the comparison is never chosen per record. Shares are arithmetic; no words of size.
 export function fitsTable(r: any, f: any) {
   if (!f || !(Number(f.s_fac) > 0) || !String(r.unit || "Pounds").toLowerCase().startsWith("pound")) return "";

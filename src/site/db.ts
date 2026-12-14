@@ -1,6 +1,6 @@
 // Read-only queries for the site. Reads the tables the collector fills; never writes.
 import { sql } from "bun";
-import { RIVER, areaOf, SCOPE_PARISHES } from "../scope.ts";
+import { RIVER, SCOPE_PARISHES } from "../scope.ts";
 // SQL list from the fixed parish names in scope.ts (constants, never user input).
 const inList = (ps: string[]) => `(${ps.map(p => `'${p.replace(/'/g, "")}'`).join(",")})`;
 
@@ -218,9 +218,9 @@ export async function facilityDirectory(parish?: string) {
 }
 
 // ---------- context ----------
-// The same chemical and year at wider areas: the record's parish, its area (scope.ts), and all of Louisiana (pounds only).
+// The same chemical and year at wider areas: the record's parish, every parish this site covers, and all of Louisiana (pounds only).
 export async function triFits(chemical: string, year: number, parish: string | null) {
-  const area = areaOf(parish); const A = sql.unsafe(inList(area ? area.parishes : SCOPE_PARISHES));
+  const A = sql.unsafe(inList(SCOPE_PARISHES));
   const [r] = await sql`SELECT
       count(DISTINCT trifd) FILTER (WHERE parish = ${parish})::int p_fac, sum(coalesce(fugitive_air,0)+coalesce(stack_air,0)) FILTER (WHERE parish = ${parish}) p_air,
       sum(coalesce(water,0)) FILTER (WHERE parish = ${parish}) p_water, sum(coalesce(onsite_total,0)) FILTER (WHERE parish = ${parish}) p_tot,
@@ -230,7 +230,7 @@ export async function triFits(chemical: string, year: number, parish: string | n
     FROM tri_releases WHERE chemical = ${chemical} AND year = ${year} AND coalesce(unit,'Pounds') ILIKE 'pound%'`;
   const [us] = await sql`SELECT facilities u_fac, states u_states, air u_air, water u_water, onsite_total u_tot FROM tri_us_chem_year
     WHERE chemical = ${chemical} AND year = ${year} AND unit ILIKE 'pound%'`.catch(() => []);
-  return { ...r, ...(us || {}), area_name: area ? area.name : null, area_n: area ? area.parishes.length : SCOPE_PARISHES.length };
+  return { ...r, ...(us || {}), area_name: null, area_n: SCOPE_PARISHES.length };
 }
 
 // The fixed set of measures, by year, for all covered parishes or one parish (see the plan: same measures at every level).
