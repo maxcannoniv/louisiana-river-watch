@@ -224,21 +224,28 @@ async function collectEcho() {
     }
     console.log(`ECHO ${p}: facilities so far ${facCount}, with actions queued ${toFetch.length}`);
   }
-  let acts = 0, failed = 0;
+  // Facilities with no actions stored yet (e.g. a newly covered parish) go first, so a run that EPA cuts short still fills them in.
+  const known = new Set((await sql`SELECT DISTINCT registry_id FROM echo_actions`).map((r: any) => r.registry_id));
+  toFetch.sort((a, b) => Number(known.has(a)) - Number(known.has(b)));
+  let acts = 0, failed = 0, streak = 0, done = 0;
   for (const id of toFetch) {
+    // EPA's ECHO API answers 429 when called too often. After a run of failures, stop and leave the rest to the next daily run,
+    // so the other sources (LDEQ documents, inspections) still load today.
+    if (streak >= 15) { console.log(`ECHO DFR: ${streak} failures in a row (rate limit?); stopping after ${done} of ${toFetch.length}, the rest load on the next run`); break; }
+    done++;
     try {
-      await sleep(350);
-      const j = await get(`https://echodata.epa.gov/echo/dfr_rest_services.get_dfr?output=JSON&p_id=${id}`, "json", 5);
+      await sleep(1000);
+      const j = await get(`https://echodata.epa.gov/echo/dfr_rest_services.get_dfr?output=JSON&p_id=${id}`, "json", 3);
       const R = j?.Results || {}; const rows: any[] = [];
       for (const [kind, list] of [["formal", R.FormalActions?.Action || []], ["notice", R.Notices?.Notice || []]] as const)
         for (const a of list as any[]) rows.push({ id: hash(id + kind + JSON.stringify(a)), registry_id: id, kind, statute: a.Statute || null, lead_agency: a.LeadAgency || null,
           action_type: a.ActionType || null, action_date: mdy(a.ActionDate || a.NoticeDate), penalty: num(a.PenaltyAmount), enf_identifier: a.EnfIdentifier || a.CaseNumber || null,
           source_id: a.SourceID || null, raw: a });
       const seen = new Set<string>(); const uniq = rows.filter(r => !seen.has(r.id) && seen.add(r.id));
-      await upsert("echo_actions", uniq, "id"); acts += uniq.length;
-    } catch (e) { failed++; console.log(`ECHO DFR ${id} failed: ${e}`); }
+      await upsert("echo_actions", uniq, "id"); acts += uniq.length; streak = 0;
+    } catch (e) { failed++; streak++; console.log(`ECHO DFR ${id} failed: ${e}`); if (String(e).includes("HTTP 429")) await sleep(30000); }
   }
-  return `${facCount} ECHO facilities, ${toFetch.length} with actions, ${acts} actions/notices, ${failed} failed`;
+  return `${facCount} ECHO facilities, ${toFetch.length} with actions, ${done} fetched, ${acts} actions/notices, ${failed} failed`;
 }
 
 // ---------- NRC ----------
