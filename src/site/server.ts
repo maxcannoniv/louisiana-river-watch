@@ -11,8 +11,7 @@ import { chemicalsIndexPage, chemicalPage, chemicalSlugs, chemLinkMap } from "./
 import { filtersGuidePage, dioxaneFilterPage, FILTERS_PATH, DIOXANE_FILTER_PATH } from "./filters.ts";
 import { glossaryBody } from "./explain.ts";
 import { nearPage } from "./near.ts";
-import { AREAS, WHERE } from "../scope.ts";
-const listAnd = (xs: string[]) => xs.length < 3 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`;
+import { AREAS, WHERE, PLACES, listAnd } from "../scope.ts";
 import { esc, PARISH_LABEL, parishSlug, slugParish, fmtNum, fmtMoney, fmtDate, softCase, isoDate } from "./format.ts";
 
 const BASE = (Bun.env.SITE_URL || "https://louisianariverwatch.com").replace(/\/$/, "");
@@ -91,7 +90,7 @@ async function route(req: Request): Promise<Response> {
   if (path === "/records") {
     const { f, rows, total, form } = await feedFor(u);
     const title = f.parish ? `All records: ${PARISH_LABEL(f.parish)}` : "All records";
-    return html(page({ title, path: "/records", description: "Every EPA and National Response Center record on this site for the Louisiana parishes it covers, along the Mississippi River and around Lake Charles, newest first, each linked to its source.",
+    return html(page({ title, path: "/records", description: `Every EPA and National Response Center record on this site for the Louisiana parishes it covers, ${PLACES}, newest first, each linked to its source.`,
       body: `<h1>All records</h1><p class="lead">Every record on the site, newest first. "Above size thresholds" keeps only reported TRI increases of 1,000+ lb to water or 10,000+ lb to air, listed penalties of $10,000 or more, and NRC reports where the caller said 100+ gallons reached water (<a href="/about#size">how this works</a>). Size is not a measure of harm or of anyone's conduct.</p>${notableToggle(f, "/records")}${form}<section class="panel">${feedList(rows)}${pager(f, total, "/records")}</section>` }));
   }
   if (path === "/numbers") return html(await bp.numbersPage());
@@ -109,7 +108,7 @@ async function route(req: Request): Promise<Response> {
   if (path === "/parishes") {
     const list = (await lookups()).list;
     return html(page({ title: "Louisiana parishes: chemical plants and pollution records", shortTitle: "Parishes: chemical plants and pollution records", fullTitle: true, path,
-      description: "Chemical plants, reported chemical releases, incident reports and enforcement listings for each parish this site covers, along the Mississippi River in Louisiana and around Lake Charles, from government records.",
+      description: `Chemical plants, reported chemical releases, incident reports and enforcement listings for each parish this site covers, ${PLACES}, from government records.`,
       body: `<h1>Parishes: chemical plants and pollution records</h1><p>Pick a parish to see the plants there that file chemical release reports with EPA, what they reported, calls to the National Response Center and enforcement listings. This site covers parishes ${esc(WHERE)}.</p>${AREAS.map(a => `<h2>${esc(a.name)}</h2><div class="grid">${list.filter(p => a.parishes.includes(p)).map(p => `<a href="/parishes/${parishSlug(p)}">${esc(PARISH_LABEL(p))}</a>`).join("")}</div>`).join("")}` }));
   }
   let m = /^\/parishes\/([a-z-]+)$/.exec(path);

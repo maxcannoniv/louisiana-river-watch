@@ -25,7 +25,7 @@ Environment variables: `SOURCES` (default `tri,echo,nrc`; also `edms`, `report`)
 Parish names are normalized to the 64 Louisiana parishes (`normParish`).
 
 ### Coverage (`src/scope.ts`)
-`src/scope.ts` is the one list of covered parishes, grouped into areas: the Mississippi River parishes (Pointe Coupee and West Feliciana down to Plaquemines, 13) and the Lake Charles area (Calcasieu and Cameron). The collector writes it to `scope_parishes` (with `area` and `added_at`) on every run and drops parishes no longer listed; the site reads it for wording, area totals and maps.
+`src/scope.ts` is the one list of covered parishes, grouped into areas: the Mississippi River parishes (Pointe Coupee and West Feliciana down to Plaquemines, 13) the Lake Charles area (Calcasieu, Jefferson Davis, Cameron), Houma-Thibodaux (Lafourche, Terrebonne), Alexandria (Rapides), Monroe (Ouachita) and Shreveport-Bossier City (Caddo, Bossier); 22 in all. The collector writes it to `scope_parishes` (with `area` and `added_at`) on every run and drops parishes no longer listed; the site reads it for wording, area totals and maps.
 
 To add a parish: add it to an area in `scope.ts`, run `bun scripts/geodata.ts` (see the script header for the three boundary files) to redraw the maps, and deploy. No manual backfill is needed:
 - TRI and NRC already load all of Louisiana, so the new parish's history shows at once.

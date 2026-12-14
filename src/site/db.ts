@@ -135,7 +135,7 @@ export async function sitemapIds() {
 }
 
 // 1,4-dioxane TRI forms in the Mississippi River parishes, one row per facility and year (for the topic pages,
-// which are about the river parishes; Lake Charles area forms are on the chemical page).
+// which are about the river parishes; forms from the other areas are on the chemical page).
 export async function dioxaneByFacilityYear() {
   return await sql`SELECT trifd, max(facility_name) facility_name, max(parish) parish, max(parent_co) parent_co, year,
       sum(coalesce(fugitive_air,0)+coalesce(stack_air,0)) air, sum(coalesce(water,0)) water, sum(coalesce(onsite_total,0)) onsite_total,

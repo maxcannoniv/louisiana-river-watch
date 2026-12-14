@@ -24,7 +24,7 @@ export function riverMap(o: { parish?: string; area?: string; points: MapPt[]; n
   const s = (vb[2] / BOX.W) * (o.parish ? 820 / 680 : 1); // keep strokes, dots and labels the same on-screen size when zoomed (zoomed map is drawn 680px wide)
   const pts = o.points.filter(inBox(BOX));
   const shapes = Object.entries(PARISH_PATHS).map(([p, d]) => `<a href="/parishes/${parishSlug(p)}"><path d="${d}" class="pa${o.parish === p ? " on" : ""}" style="stroke-width:${(0.8 * s).toFixed(2)}"><title>${esc(PARISH_LABEL(p))}</title></path></a>`).join("");
-  const labels = Object.entries(M.labels).map(([p, [x, y]]) => `<text x="${x}" y="${y}" class="pl" style="font-size:${(13 * s).toFixed(1)}px">${esc(PARISH_LABEL(p).replace(" Parish", ""))}</text>`).join("");
+  const labels = Object.entries(M.labels).map(([p, [x, y]]) => `<text x="${x}" y="${y}" class="pl" style="font-size:${(13 * s * (!o.parish && areaKey !== AREAS[0].key ? 1.7 * Math.max(1, BOX.H / BOX.W) : 1)).toFixed(1)}px">${esc(PARISH_LABEL(p).replace(" Parish", ""))}</text>`).join("");
   const dot = (p: MapPt) => { const [x, y] = project(BOX, p.lat, p.lon);
     return `<a href="${esc(p.href)}" class="${p.kind}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${((p.kind === "fac" ? 3.2 : 2.4) * s).toFixed(2)}" style="stroke-width:${(0.9 * s).toFixed(2)}"><title>${esc(p.label)}</title></circle></a>`; };
   const id = o.id || "m";
@@ -32,7 +32,7 @@ export function riverMap(o: { parish?: string; area?: string; points: MapPt[]; n
   return `<figure class="map${o.parish ? " zoom" : ""}${!o.parish && areaKey !== AREAS[0].key ? " small" : ""}">
   <div class="mapkey"><span><i class="kfac"></i>TRI facilities (${nFac})</span>
   <label><input type="checkbox" id="${id}-nrc" class="nrct"> <i class="knrc"></i>NRC reports${o.nrcYear ? `, ${esc(o.nrcYear)}` : ""} (${nNrc})</label></div>
-  <svg viewBox="${vb.map(v => v.toFixed(1)).join(" ")}" role="img" aria-label="Map of the ${esc(areaName)}${o.parish ? `, ${esc(PARISH_LABEL(o.parish))}` : ""}, with ${nFac} TRI facilities${nNrc ? ` and ${nNrc} NRC report locations` : ""}">
+  <svg viewBox="${vb.map(v => v.toFixed(1)).join(" ")}"${!o.parish && BOX.H > BOX.W ? ` style="max-width:${Math.round(540 * BOX.W / BOX.H)}px"` : ""} role="img" aria-label="Map of the ${esc(areaName)}${o.parish ? `, ${esc(PARISH_LABEL(o.parish))}` : ""}, with ${nFac} TRI facilities${nNrc ? ` and ${nNrc} NRC report locations` : ""}">
   ${shapes}<path d="${M.water}" class="rv" style="stroke-width:${(2.2 * s).toFixed(2)}"/>${labels}
   <g class="L-nrc">${pts.filter(p => p.kind === "nrc").map(dot).join("")}</g><g class="L-fac">${pts.filter(p => p.kind === "fac").map(dot).join("")}</g></svg>
   <p class="how">How to read this: each dark dot is a facility that filed EPA TRI forms, at the location on its forms. Every dot is the same size; open a dot for its name. Tick "NRC reports" to show the places callers gave for incident reports. A location on this map does not show where any chemical traveled or who was exposed.</p>
@@ -47,7 +47,7 @@ export function miles(a: [number, number], b: [number, number]) {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
-export const MAP_CSS = `h3.maparea{font:600 .95rem var(--sans);margin:22px 0 4px}h3.maparea:first-child{margin-top:4px}figure.map{margin:8px 0 0}.map .src{font:12px/1.5 var(--sans);color:var(--muted);margin:6px 0 0}figure.map svg{width:100%;max-width:820px;height:auto;display:block;overflow:hidden}figure.map.zoom svg{max-width:680px}figure.map.small svg{max-width:540px}
+export const MAP_CSS = `.mapgrid h3.maparea{margin-top:22px}.mapgrid .how,.mapgrid .src{display:none}.mapgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 28px}@media (max-width:860px){.mapgrid{grid-template-columns:minmax(0,1fr)}}h3.maparea{font:600 .95rem var(--sans);margin:22px 0 4px}h3.maparea:first-child{margin-top:4px}figure.map{margin:8px 0 0}.map .src{font:12px/1.5 var(--sans);color:var(--muted);margin:6px 0 0}figure.map svg{width:100%;max-width:820px;height:auto;display:block;overflow:hidden}figure.map.zoom svg{max-width:680px}figure.map.small svg{max-width:540px}
 .map .pa{fill:#f4f2e8;stroke:#8a877d}.map .pa.on{fill:#e6e2d2}.map a:hover .pa{fill:#ebe8da}.map .rv{fill:none;stroke:#9fb3c6;stroke-linejoin:round;stroke-linecap:round}
 .map .pl{font-family:var(--sans);fill:var(--muted);text-anchor:middle;pointer-events:none;letter-spacing:.02em}
 .map .fac circle{fill:#2b2b2b;stroke:#fffff8}.map .nrc circle{fill:#fffff8;stroke:var(--nrc)}.map a:hover circle{fill:var(--link)}
