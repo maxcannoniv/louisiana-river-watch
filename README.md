@@ -40,7 +40,13 @@ Records are stored as the source states them. Labels such as "company-reported" 
 `DATABASE_URL=postgres://... bun run smoke`
 
 ## Site
-`src/site/server.ts` is the website: a Bun server that reads the collector's Postgres (read-only) and renders plain HTML. Run with `DATABASE_URL=... bun run site`.
+`src/site/server.ts` is the website: a Bun server that renders plain HTML. Run with `DATABASE_URL=... bun run site`.
+
+Data file: pages never query Postgres. At startup, and when the collector finishes, the site copies what it shows into a local SQLite file (`src/site/snapshot.ts`), and `src/site/db.ts` reads only that file. Results are cached until the next copy. Postgres keeps the full archive (raw API payloads, every LDEQ document listing) and is only touched by the collector, the copy, and the contact form, so it can sleep in between (Railway Serverless).
+- The copy leaves out raw payloads and LDEQ document kinds the site does not list, and keeps reference numbers instead of LDEQ descriptions (they can name people).
+- Collector -> site notice: the collector POSTs `SITE_REFRESH_URL` (e.g. `http://site.railway.internal:8080/internal/refresh`) with `Authorization: Bearer $REFRESH_TOKEN`; set the same `REFRESH_TOKEN` on both services. Without it the site still re-copies when its file is over 26 hours old.
+- `DATA_PATH` sets where the file lives (default `/tmp/site-data.sqlite`; a volume path keeps it across deploys). Until the first copy finishes, pages return 503 and `/healthz` fails, so Railway keeps the old deploy live.
+- Build a file by hand: `DATABASE_URL=... bun src/site/snapshot.ts out.sqlite`.
 
 - `/` plain-language home for general readers: a ZIP lookup, the Dow 1,4-dioxane feature (kept right under the hero, Max 2026-12-10), three numbers (chart first, then one plain sentence), the map, every measure in charts (the dashboard tiles, Max 2026-12-10: visual first), the latest larger records and four things to know. `/numbers` adds the trio charts and the largest reported changes.
 - `/records` feed of records across sources, newest first, with filters for source, parish, year, water and a text search.

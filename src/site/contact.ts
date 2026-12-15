@@ -1,12 +1,19 @@
 // Corrections / contact form. Submissions are stored privately in Postgres (table contact_messages)
 // and never shown on the site. No email address is published.
-import { sql } from "bun";
+// Each message opens its own short connection and closes it, so Postgres can sleep between messages (it wakes on connect).
 import { esc } from "./format.ts";
+import { connectPg } from "./snapshot.ts";
 
-let ready: Promise<unknown> | null = null;
-const ensure = () => (ready ??= sql`CREATE TABLE IF NOT EXISTS contact_messages (
-  id bigserial PRIMARY KEY, received_at timestamptz NOT NULL DEFAULT now(), topic text, name text, email text,
-  page_url text, message text NOT NULL, ip text, user_agent text, handled boolean NOT NULL DEFAULT false)`.catch(e => { ready = null; throw e; }));
+async function save(row: { topic: string; name: string | null; email: string | null; page_url: string | null; message: string; ip: string; user_agent: string }) {
+  const sql = await connectPg(Bun.env.DATABASE_URL!, 4);
+  try {
+    await sql`CREATE TABLE IF NOT EXISTS contact_messages (
+      id bigserial PRIMARY KEY, received_at timestamptz NOT NULL DEFAULT now(), topic text, name text, email text,
+      page_url text, message text NOT NULL, ip text, user_agent text, handled boolean NOT NULL DEFAULT false)`;
+    await sql`INSERT INTO contact_messages (topic, name, email, page_url, message, ip, user_agent)
+      VALUES (${row.topic}, ${row.name}, ${row.email}, ${row.page_url}, ${row.message}, ${row.ip}, ${row.user_agent})`;
+  } finally { await sql.close().catch(() => {}); }
+}
 
 const hits = new Map<string, number[]>();
 function limited(ip: string) {
@@ -82,10 +89,8 @@ export async function handleContact(req: Request): Promise<{ state: "sent" | "er
   if (limited(ip)) return { state: "error", msg: "Too many messages from this connection. Please try again later.", prefill: d };
   if (turnstileOn() && !(await turnstileOk(g("cf-turnstile-response", 4096), ip)))
     return { state: "error", msg: "The spam check did not go through. Please complete the check above the Send button and try again.", prefill: d };
-  await ensure();
   const topic = TOPICS.some(([k]) => k === d.topic) ? d.topic : "other";
-  await sql`INSERT INTO contact_messages (topic, name, email, page_url, message, ip, user_agent)
-    VALUES (${topic}, ${d.name || null}, ${d.email || null}, ${d.page_url || null}, ${d.message}, ${ip}, ${(req.headers.get("user-agent") || "").slice(0, 300)})`;
+  await save({ topic, name: d.name || null, email: d.email || null, page_url: d.page_url || null, message: d.message, ip, user_agent: (req.headers.get("user-agent") || "").slice(0, 300) });
   console.log(new Date().toISOString(), "contact message received", topic);
   await notify(topic, d).catch(e => console.error("contact notify failed", e));
   return { state: "sent", prefill: { email: okAddr(d.email) ? d.email : "" } };
