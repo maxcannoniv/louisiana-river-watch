@@ -7,6 +7,7 @@ import { sql } from "bun";
 import { inflateRawSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { collectEdms } from "./edms.ts";
+import { backup } from "./backup.ts";
 import { ensurePhase3Schema, collectTriUs, collectRq, collectInspections, collectDmr, weekly, cleanupDownloads } from "./phase3.ts";
 
 const env = Bun.env;
@@ -335,6 +336,8 @@ if (import.meta.main) {
     catch (e) { failures++; await sql`UPDATE collector_runs SET finished_at=now(), status='error', detail=${String(e)} WHERE id=${id}`; console.log(`ERROR ${s}: ${e}`); }
   }
   await cleanupDownloads();
+  // Own backups (Railway does not back up this database): daily small tables, weekly everything. See src/backup.ts.
+  try { console.log(`BACKUP ${await backup()}`); } catch (e) { failures++; console.log(`BACKUP ERROR: ${e}`); }
   await sql.close();
   await notifySite();
   process.exit(failures ? 1 : 0);

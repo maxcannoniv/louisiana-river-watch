@@ -36,6 +36,10 @@ To add a parish: add it to an area in `scope.ts`, run `bun scripts/geodata.ts` (
 ## Editorial rule built into the data
 Records are stored as the source states them. Labels such as "company-reported" (TRI) and "initial caller report, unverified" (NRC) travel with each record into the feed.
 
+## Backups
+Railway does not back up or support this Postgres (it sleeps between runs). The collector makes its own copies at the end of every run (`src/backup.ts`): the tables that cannot be downloaded again (contact messages, run history, coverage bookkeeping) daily, and every table weekly. Each backup is a folder of gzipped JSON lines plus `schema.json`, written to `BACKUP_DIR` (a volume on the collector; 14 daily and 6 weekly kept) and also uploaded to an S3-compatible bucket such as Cloudflare R2 when `S3_BUCKET`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` are set.
+Restore into a database: `DATABASE_URL=... bun src/restore.ts <backup folder>` (only fills empty tables; `--replace` empties each table first).
+
 ## Local check
 `DATABASE_URL=postgres://... bun run smoke`
 
