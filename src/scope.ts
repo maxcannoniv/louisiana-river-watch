@@ -24,6 +24,9 @@ export const AREAS: Area[] = [
   { key: "shreveport", name: "Shreveport-Bossier City area", short: "Shreveport area", place: "Shreveport",
     reach: "around Shreveport and Bossier City, in Caddo and Bossier parishes",
     parishes: ["CADDO", "BOSSIER"] },
+  { key: "delta", name: "Northeast delta parishes", short: "Northeast delta", place: "the northeast delta",
+    reach: "in the northeast Louisiana delta, in Concordia, Tensas, Madison and East Carroll parishes",
+    parishes: ["CONCORDIA", "TENSAS", "MADISON", "EAST CARROLL"] },
 ];
 
 export const SCOPE_PARISHES: string[] = AREAS.flatMap(a => a.parishes);
