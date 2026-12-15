@@ -304,7 +304,23 @@ async function report() {
 }
 
 // ---------- main ----------
+// Postgres may be asleep (Railway Serverless); the first connection wakes it, which can take a few seconds.
+async function waitForPostgres(tries = 24) {
+  for (let i = 1; ; i++) {
+    try { await sql`SELECT 1`; return; }
+    catch (e) { if (i >= tries) throw e; console.log(`postgres not ready (try ${i}): ${e}`); await Bun.sleep(5000); }
+  }
+}
+// Tells the site to copy the new data into its data file (see src/site/snapshot.ts). Over Railway's private network.
+async function notifySite() {
+  const url = env.SITE_REFRESH_URL, token = env.REFRESH_TOKEN;
+  if (!url || !token) { console.log("site not notified: SITE_REFRESH_URL or REFRESH_TOKEN not set"); return; }
+  try { const r = await fetch(url, { method: "POST", headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15_000) }); console.log(`site notified: ${r.status}`); }
+  catch (e) { console.log(`site notify failed (the site re-copies within a day anyway): ${e}`); }
+}
+
 if (import.meta.main) {
+  await waitForPostgres();
   await ensureSchema(); await ensurePhase3Schema();
   const sources = (env.SOURCES || "tri,echo,nrc").split(",").map(s => s.trim());
   // Weekly loads (phase3.ts) are added to every run and skip themselves when they ran in the last 6 days.
@@ -320,5 +336,6 @@ if (import.meta.main) {
   }
   await cleanupDownloads();
   await sql.close();
+  await notifySite();
   process.exit(failures ? 1 : 0);
 }

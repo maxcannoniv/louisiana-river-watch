@@ -1,8 +1,12 @@
-// Louisiana River Watch website. Bun HTTP server; reads the collector's Postgres (DATABASE_URL), read-only.
-// Env: PORT, DATABASE_URL, SITE_URL, INDEXING=on|topics (only after Max approves public indexing; default noindex), INDEXNOW_KEY.
+// Louisiana River Watch website. Bun HTTP server. Pages read a local SQLite data file (db.ts) that the site copies
+// from the collector's Postgres (DATABASE_URL) at startup and whenever the collector says it finished (POST /internal/refresh).
+// Between copies Postgres is not touched, so it can sleep (Railway Serverless); only the contact form writes to it.
+// Env: PORT, DATABASE_URL, SITE_URL, INDEXING=on|topics (only after Max approves public indexing; default noindex), INDEXNOW_KEY,
+// REFRESH_TOKEN (shared with the collector), DATA_PATH (where the data file is kept; default /tmp/site-data.sqlite).
 import { BASELINE_YEAR, ECHO_YEARS } from "../baseline.ts";
-import { sql } from "bun";
+import { existsSync, statSync } from "fs";
 import * as db from "./db.ts";
+import { buildSnapshot } from "./snapshot.ts";
 import { contactBody, handleContact, turnstileOn } from "./contact.ts";
 import { page, feedList, filtersForm, notableToggle, pager, triPage, echoPage, nrcPage, recordPath, INDEXING, INDEX_TOPICS, TOPIC_PATHS, indexable, SITE, SOURCE_LABEL, CF_BEACON, BEACON } from "./render.ts";
 import * as bp from "./bigpicture.ts";
@@ -15,6 +19,28 @@ import { SCOPE_PARISHES, PLACES, listAnd } from "../scope.ts";
 import { esc, PARISH_LABEL, parishSlug, slugParish, fmtNum, fmtMoney, fmtDate, softCase, isoDate } from "./format.ts";
 
 const BASE = (Bun.env.SITE_URL || "https://louisianariverwatch.com").replace(/\/$/, "");
+// ---------- the data file ----------
+const DATA_PATH = Bun.env.DATA_PATH || "/tmp/site-data.sqlite";
+const REFRESH_TOKEN = Bun.env.REFRESH_TOKEN || "";
+const MAX_AGE_MS = 26 * 3600_000; // copy again if the collector's notice never came
+let building: Promise<void> | null = null;
+function refresh(reason: string) {
+  return building ??= (async () => {
+    const t = Date.now();
+    try {
+      const counts = await buildSnapshot(Bun.env.DATABASE_URL!, DATA_PATH);
+      db.open(DATA_PATH); loadedCache = null; parishCache = null;
+      console.log(new Date().toISOString(), `data file built (${reason}) in ${Date.now() - t} ms`, JSON.stringify(counts));
+    } catch (e) { console.error(new Date().toISOString(), `data file build failed (${reason})`, e); }
+    finally { building = null; }
+  })();
+}
+// A data file left from an earlier run (if DATA_PATH is on a volume) is served at once; a stale or missing one is rebuilt.
+if (existsSync(DATA_PATH)) { db.open(DATA_PATH); if (Date.now() - statSync(DATA_PATH).mtimeMs > MAX_AGE_MS) refresh("stale at startup"); }
+else refresh("startup");
+setInterval(() => { const at = db.dataLoadedAt(); const age = existsSync(DATA_PATH) ? Date.now() - statSync(DATA_PATH).mtimeMs : Infinity;
+  if (!building && (!at || age > MAX_AGE_MS)) refresh("scheduled check"); }, 3600_000);
+
 let loadedCache: { at: number; v: Record<string, Date> } | null = null;
 async function loaded() { // last successful collector load per source, for "last loaded on this site"
   if (!loadedCache || Date.now() - loadedCache.at > 600_000) loadedCache = { at: Date.now(), v: Object.fromEntries((await db.lastRuns()).map((r: any) => [r.source, r.finished_at])) };
@@ -56,7 +82,7 @@ async function route(req: Request): Promise<Response> {
   const u = new URL(req.url); const path = decodeURIComponent(u.pathname);
   const host = (req.headers.get("host") || "").toLowerCase();
   if (host.startsWith("www.") && path !== "/healthz") return Response.redirect(BASE + u.pathname + u.search, 301); // one canonical host
-  if (path === "/healthz") { await sql`SELECT 1`; return new Response("ok"); }
+  if (path === "/healthz") return db.isOpen() ? new Response("ok") : new Response("loading data", { status: 503 });
   if (INDEXNOW_KEY && path === `/${INDEXNOW_KEY}.txt`) return new Response(INDEXNOW_KEY, { headers: headers("text/plain") });
   if (path === "/og-home.png") return new Response(Bun.file(new URL("../../public/og-home.png", import.meta.url)), { headers: headers("image/png", { "cache-control": "public, max-age=86400" }) });
   if (path === "/robots.txt") {
@@ -66,7 +92,7 @@ async function route(req: Request): Promise<Response> {
     return new Response(PREVIEW_BOTS + body, { headers: headers("text/plain") });
   }
   if (path === "/sitemap.xml" && INDEX_TOPICS && !INDEXING) {
-    const [r] = await sql`SELECT doc_ctrl_num, facility_name FROM tri_releases WHERE doc_ctrl_num='1324222834780'`;
+    const r = (await db.triRecord("1324222834780"))?.r;
     const urls = [...TOPIC_PATHS, ...(r ? [recordPath("tri", r.doc_ctrl_num, [softCase(r.facility_name), "1,4-Dioxane", "2024"])] : [])];
     return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map(x => `<url><loc>${esc(BASE + x)}</loc><lastmod>2026-12-08</lastmod></url>`).join("")}</urlset>`, { headers: headers("application/xml") });
   }
@@ -202,6 +228,7 @@ async function dropBeacon(res: Response) {
 
 const server = Bun.serve({
   port: Number(Bun.env.PORT) || 3000,
+  hostname: Bun.env.HOST || "::", // IPv6 and IPv4, so the collector can reach /internal/refresh over Railway's private network
   async fetch(req) {
     const pth = new URL(req.url).pathname;
     if (req.method === "POST" && pth === "/contact") {
@@ -209,7 +236,12 @@ const server = Bun.serve({
         return new Response(page({ title: "Contact and corrections", path: "/contact", description: "Report an error on Louisiana River Watch.", body: contactBody(r.state, r.msg, r.prefill) }), { status: r.state === "sent" ? 200 : 400, headers: { "content-type": "text/html; charset=utf-8", "x-robots-tag": "noindex, nofollow" } }); }
       catch (e) { console.error(new Date().toISOString(), "contact", e); return new Response("Your message could not be saved. Please try again later.", { status: 500, headers: { "content-type": "text/plain" } }); }
     }
+    if (req.method === "POST" && pth === "/internal/refresh") { // the collector's "new data" notice, over Railway's private network
+      if (!REFRESH_TOKEN || req.headers.get("authorization") !== `Bearer ${REFRESH_TOKEN}`) return new Response("Not found", { status: 404 });
+      refresh("collector finished"); return new Response("refreshing", { status: 202 });
+    }
     if (req.method !== "GET" && req.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
+    if (!db.isOpen() && pth !== "/healthz") return new Response("The site is loading its data. Please try again in a minute.", { status: 503, headers: { "content-type": "text/plain", "retry-after": "60" } });
     try {
       const res = await route(req);
       const p = decodeURIComponent(new URL(req.url).pathname);
