@@ -13,7 +13,8 @@ const inBox = (box: Box) => (p: MapPt) => p.lat >= box.lat0 && p.lat <= box.lat1
 function bbox(d: string) { const n = [...d.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map(m => [Number(m[1]), Number(m[2])]);
   const xs = n.map(p => p[0]), ys = n.map(p => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; }
 
-export function riverMap(o: { parish?: string; points: MapPt[]; nrcYear?: string; id?: string }) {
+// brief: home-page form (Max's spec, 2026-12-16): both layers toggle, NRC shown by default, and one caption line instead of the paragraph.
+export function riverMap(o: { parish?: string; points: MapPt[]; nrcYear?: string; id?: string; brief?: boolean }) {
   const M = MAPS.la, BOX = M.box, PARISH_PATHS = M.paths;
   let vb = [0, 0, BOX.W, BOX.H];
   if (o.parish && PARISH_PATHS[o.parish]) { const [x0, y0, x1, y1] = bbox(PARISH_PATHS[o.parish]); const pad = Math.max(x1 - x0, y1 - y0) * 0.12;
@@ -34,13 +35,13 @@ export function riverMap(o: { parish?: string; points: MapPt[]; nrcYear?: string
   const id = o.id || "m";
   const nFac = pts.filter(p => p.kind === "fac").length, nNrc = pts.filter(p => p.kind === "nrc").length;
   return `<figure class="map${o.parish ? " zoom" : ""}">
-  <div class="mapkey"><span><i class="kfac"></i>TRI facilities (${nFac})</span>
-  <label><input type="checkbox" id="${id}-nrc" class="nrct"> <i class="knrc"></i>NRC reports${o.nrcYear ? `, ${esc(o.nrcYear)}` : ""} (${nNrc})</label><span><i class="koff"></i>Parish not covered yet</span></div>
+  <div class="mapkey">${o.brief ? `<label><input type="checkbox" id="${id}-fac" class="fact" checked> <i class="kfac"></i>TRI plants (${nFac})</label>` : `<span><i class="kfac"></i>TRI facilities (${nFac})</span>`}
+  <label><input type="checkbox" id="${id}-nrc" class="nrct"${o.brief ? " checked" : ""}> <i class="knrc"></i>${o.brief ? "Incident calls" : "NRC reports"}${o.nrcYear ? `, ${esc(o.nrcYear)}` : ""} (${nNrc})</label><span><i class="koff"></i>Parish not covered yet</span></div>
   <svg viewBox="${vb.map(v => v.toFixed(1)).join(" ")}" role="img" aria-label="Map of Louisiana${o.parish ? `, zoomed to ${esc(PARISH_LABEL(o.parish))}` : ""}, with ${nFac} TRI facilities${nNrc ? ` and ${nNrc} NRC report locations` : ""}; parishes not covered yet are shaded">
   ${shapes}<path d="${M.water}" class="rv" style="stroke-width:${((o.parish ? 2.2 : 1.6) * s).toFixed(2)}"/>${labels}
   <g class="L-nrc">${pts.filter(p => p.kind === "nrc").map(dot).join("")}</g><g class="L-fac">${pts.filter(p => p.kind === "fac").map(dot).join("")}</g></svg>
-  <p class="how">How to read this: each dark dot is a facility that filed EPA TRI forms, at the location on its forms. Every dot is the same size; open a dot for its name. Tick "NRC reports" to show the places callers gave for incident reports. Shaded parishes are not covered by this site yet. A location on this map does not show where any chemical traveled or who was exposed.</p>
-  <p class="src">Sources: EPA TRI facility locations; National Response Center report locations as given by callers. Parish outlines: U.S. Census Bureau. Rivers: Natural Earth.</p></figure>`;
+  ${o.brief ? `<p class="src">Locations show where reports were filed, not chemical spread or exposure. Every dot is the same size. Sources: EPA TRI; National Response Center (locations as given by callers); U.S. Census Bureau; Natural Earth.</p>` : `<p class="how">How to read this: each dark dot is a facility that filed EPA TRI forms, at the location on its forms. Every dot is the same size; open a dot for its name. Tick "NRC reports" to show the places callers gave for incident reports. Shaded parishes are not covered by this site yet. A location on this map does not show where any chemical traveled or who was exposed.</p>
+  <p class="src">Sources: EPA TRI facility locations; National Response Center report locations as given by callers. Parish outlines: U.S. Census Bureau. Rivers: Natural Earth.</p>`}</figure>`;
 }
 // ---------- Near me ----------
 export const zipPoint = (zip: string) => LA_ZIPS[zip] as [number, number] | undefined;
@@ -54,7 +55,7 @@ export const MAP_CSS = `h3.maparea{margin-top:22px}.mapgrid .how,.mapgrid .src{d
 .map .pa{fill:#f4f2e8;stroke:#8a877d}.map .pa.on{fill:#e6e2d2}.map a:hover .pa{fill:#ebe8da}.pa.off{fill:#c9c5b8}.map .rv{fill:none;stroke:#9fb3c6;stroke-linejoin:round;stroke-linecap:round}
 .map .pl{font-family:var(--sans);fill:var(--muted);text-anchor:middle;pointer-events:none;letter-spacing:.02em}
 .map .fac circle{fill:#2b2b2b;stroke:#fffff8}.map .nrc circle{fill:#fffff8;stroke:var(--nrc)}.map a:hover circle{fill:var(--link)}
-.map .L-nrc{display:none}.map:has(.nrct:checked) .L-nrc{display:inline}
+.map .L-nrc{display:none}.map:has(.nrct:checked) .L-nrc{display:inline}.map:has(.fact:not(:checked)) .L-fac{display:none}
 .mapkey{display:flex;gap:6px 22px;flex-wrap:wrap;font:.85rem var(--sans);color:var(--muted);margin-bottom:6px}.mapkey i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
 .mapkey .kfac{background:#2b2b2b}.mapkey .knrc{border:1.5px solid var(--nrc);width:7px;height:7px}.mapkey .koff{background:#c9c5b8;border-radius:1px;width:10px;height:10px;vertical-align:-1px}.mapkey label{cursor:pointer}
 form.near{display:flex;gap:10px;align-items:end;flex-wrap:wrap;font-family:var(--sans);margin:10px 0 6px}form.near label{display:flex;flex-direction:column;gap:3px;font-size:.8rem;color:var(--muted)}

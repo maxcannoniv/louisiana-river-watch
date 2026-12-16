@@ -158,7 +158,7 @@ ul.cols2{columns:2;column-gap:32px;padding-left:18px;margin:6px 0 0;max-width:no
 `;
 
 const LOGO = `<svg width="22" height="22" viewBox="0 0 26 26" aria-hidden="true"><path d="M3 15c2.5-3 5-3 7.5 0s5 3 7.5 0 3-2 5-2" stroke="#4a6782" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M3 9.5c2.5-3 5-3 7.5 0s5 3 7.5 0 3-2 5-2" stroke="#b5c3d0" stroke-width="2" fill="none" stroke-linecap="round"/></svg>`;
-const NAV: [string, string][] = [["/", "Home"], ["/near", "Near me"], ["/parishes", "Parishes"], ["/facilities", "Facilities"], ["/chemicals", "Chemicals"], ["/dow-hahnville-1-4-dioxane", "Dow 1,4-dioxane"], ["/records", "All records"], ["/about", "About"], ["/contact", "Contact"]];
+const NAV: [string, string][] = [["/", "Home"], ["/near", "Near me"], ["/parishes", "Parishes"], ["/facilities", "Facilities"], ["/chemicals", "Chemicals"], ["/reports", "Reports"], ["/records", "All records"], ["/about", "About"], ["/contact", "Contact"]];
 
 const SITE_LD = [{ "@context": "https://schema.org", "@type": "WebSite", name: SITE, url: BASE + "/", description: `Public government records on reported chemical releases, incident reports and enforcement ${PLACES}.`, inLanguage: "en-US" },
   { "@context": "https://schema.org", "@type": "Organization", name: SITE, url: BASE + "/", email: "contact@louisianariverwatch.com", contactPoint: { "@type": "ContactPoint", contactType: "corrections", email: "contact@louisianariverwatch.com", url: BASE + "/contact" } }];
@@ -190,7 +190,7 @@ export function recordTitle(r: FeedRow): string {
 }
 export function page(o: { title: string; description?: string; path: string; body: string; jsonld?: object | object[]; fullTitle?: boolean; hero?: string; shortTitle?: string }) {
   const robots = indexable(o.path) ? "index,follow,max-snippet:-1" : "noindex,nofollow";
-  const on = (h: string) => (h === "/" ? o.path === "/" : o.path === h || o.path.startsWith(h + "/"));
+  const on = (h: string) => (h === "/" ? o.path === "/" : o.path === h || o.path.startsWith(h + "/") || (h === "/reports" && TOPIC_PATHS.includes(o.path)));
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(docTitle(o))}</title>
 <meta name="robots" content="${robots}">${o.description ? `<meta name="description" content="${esc(o.description)}">` : ""}
