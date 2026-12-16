@@ -85,18 +85,20 @@ function chart(): string {
   <p class="how">How to read this: each bar is one year, labeled with the pounds the company reported for that year (k = thousand). The large number is ${LAST}, next to ${prevWithForm(LAST)!.year}, the most recent earlier year with a form. All three charts use the same scale, so bars compare across them. Bars start at zero; the darkest bar is the latest year.${NOFORM.length ? ` A dash means no 1,4-dioxane form from this facility was found in EPA Envirofacts for that year (${NOFORM.join(", ")}).` : ""} Hover or tap a bar for its exact value.</p>
   <p class="src">Source: ${SRC_LINE("listed in the table below")}</p></figure>`;
 }
-// Home page feature: the total chart, larger, with the key reported figures and a link to the full records page.
-export function dowFeature(): string {
+// Home "In the news" card (Max, 2026-12-16): a short, clearly labeled card placed after the basics and the map, so a
+// story featured while it is in the news does not read as a permanent campaign. Headline, one stat line, the chart, a link.
+export function newsCard(badge: string): string {
   const a = UC_TRI.at(-1)!, b = prevWithForm(a.year)!;
-  return `<section class="panel feature" id="dow"><div class="kicker">Records page · Updated ${fmtDate(UPDATED)}</div>
-  <h2><a href="${DOW_PATH}">Union Carbide (Dow) plant in Hahnville: 1,4-dioxane releases in the government records</a></h2>
-  <div class="ft"><div><p>Union Carbide reported to the EPA that its St. Charles Operations plant in Hahnville released <strong>${fmtNum(total(a))} pounds of 1,4-dioxane in ${a.year}</strong>, including ${fmtNum(a.water)} pounds to water. It reported ${fmtNum(total(b))} pounds for ${b.year}. These are the company's own figures, filed with the Toxics Release Inventory and compiled by EPA.</p>
-  <p class="note">The page lists each TRI form, a timeline of state and federal records, and the enforcement actions EPA lists for the facility, with links to every source.</p>
-  <div class="cta"><a class="more" href="${DOW_PATH}">Read the records →</a><a class="more" href="${REGION_PATH}">All river-parish 1,4-dioxane reports →</a></div></div>
-  <figure class="dowfig"><figcaption class="note">Reported 1,4-dioxane releases, air and water, pounds per year</figcaption>${tileSvg(SERIES[0], SHARED_MAX, true)}
-  <p class="src">Source: ${SRC_LINE(`each listed on the <a href="${DOW_PATH}">records page</a>`)}${NOFORM.length ? ` A dash means no form for that year (${NOFORM.join(", ")}).` : ""}</p></figure></div></section>`;
+  const gap = UC_TRI.filter(t => t.year > b.year && t.year < a.year && !t.doc).map(t => t.year);
+  return `<section class="panel feature news" id="in-the-news"><div class="kicker">In the news</div>
+  <h2><a href="${DOW_PATH}">Union Carbide (Dow) plant in Hahnville: 1,4-dioxane releases</a></h2>
+  <div class="ft"><div><p class="stat"><b>${fmtNum(total(a))} lb</b> reported for ${a.year}, up from <b>${fmtNum(total(b))} lb</b> in ${b.year}${gap.length ? ` (no ${gap.join(", ")} form)` : ""}. Air and water combined.</p>
+  <div class="nb">${badge}</div>
+  <div class="cta"><a class="more" href="${DOW_PATH}">Read the records →</a></div></div>
+  <figure class="dowfig"><figcaption class="note">1,4-dioxane, pounds per year, ${FIRST}–${LAST}</figcaption>${tileSvg(SERIES[0], SHARED_MAX, true)}
+  <p class="src">Source: EPA Toxics Release Inventory forms, read from EPA Envirofacts.${NOFORM.length ? ` A dash means no form that year.` : ""}</p></figure></div></section>`;
 }
-export const FEATURE_CSS = `.feature .ft{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:20px 40px;align-items:start}.feature h2 a{color:inherit;text-decoration:none}.feature h2 a:hover{text-decoration:underline}
+export const FEATURE_CSS = `.feature .ft{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:20px 40px;align-items:start}.feature h2 a{color:inherit;text-decoration:none}.news .stat{font-size:1.1rem;margin:0 0 10px}.news .stat b{font-weight:600}.feature h2 a:hover{text-decoration:underline}
 .dowfig{margin:0}.dowfig .src{font:12px/1.5 var(--sans);color:var(--muted);margin:8px 0 0}svg.tb.tbig{max-width:460px}.tbig .v,.tbig .y{font-size:12px}
 .tb .hit:hover .b,.tb .hit:focus .b{fill:var(--ink)}.tb .hit:focus{outline:none}
 @media (max-width:860px){.feature .ft{grid-template-columns:minmax(0,1fr)}}`;
@@ -200,4 +202,19 @@ export function regionPage(rows: any[], years: { lo: number | null; hi: number |
   return page({ title, description: desc, path: REGION_PATH, body, fullTitle: true, shortTitle: "1,4-dioxane releases in the Louisiana river parishes (TRI)",
     jsonld: { "@context": "https://schema.org", "@type": "Dataset", name: title, description: desc, url: BASE + REGION_PATH, isAccessibleForFree: true, creator: { "@type": "Organization", name: SITE },
       spatialCoverage: "Mississippi River parishes, Louisiana", temporalCoverage: ys.length ? `${ys[0]}/${ys[ys.length - 1]}` : undefined } });
+}
+
+// /reports: the hand-checked records pages, listed in the main menu as "Reports" (Max, 2026-12-16; replaces the
+// "Dow 1,4-dioxane" menu item). Newest first.
+export const REPORTS_PATH = "/reports";
+export function reportsPage(): string {
+  const items: [string, string, string][] = [
+    [DOW_PATH, "Union Carbide (Dow) plant in Hahnville: 1,4-dioxane releases in the government records", `Each 1,4-dioxane form the plant filed with EPA, a dated timeline of state and federal records, and the enforcement actions EPA lists. Updated ${fmtDate(UPDATED)}.`],
+    [REGION_PATH, "1,4-dioxane releases in the Louisiana river parishes", "Every facility that reported 1,4-dioxane to EPA's Toxics Release Inventory in the parishes this site covers, by year."],
+  ];
+  const body = `<div class="crumb"><a href="/">Home</a></div><h1>Reports</h1>
+  <p class="lead">Records pages on a single facility or chemical, with each figure checked against the government source it came from. They collect records; they do not draw conclusions.</p>
+  <ul class="godeep" style="grid-template-columns:minmax(0,1fr)">${items.map(([h, t, d]) => `<li><a href="${h}">${esc(t)}</a><span>${esc(d)}</span></li>`).join("")}</ul>`;
+  return page({ title: "Reports: records pages on single facilities and chemicals", shortTitle: "Reports", path: REPORTS_PATH, body,
+    description: "Louisiana River Watch records pages on single facilities and chemicals, each figure checked against its government source." });
 }

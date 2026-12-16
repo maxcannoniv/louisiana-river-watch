@@ -8,7 +8,8 @@ import { columns, spark, meter, type Pt } from "./charts.ts";
 import { riverMap, type MapPt } from "./map.ts";
 import { recordPath as recPath } from "./render.ts";
 import { term, whatIs } from "./explain.ts";
-import { dowFeature, FEATURE_CSS } from "./topics.ts";
+import { newsCard, FEATURE_CSS } from "./topics.ts";
+import { badge, tabs, stackChart, ratioBars, HOMEVIZ_CSS, BADGE_JS, compact as compactNum, type BadgeKind, type Series } from "./homeviz.ts";
 import { esc, softCase, PARISH_LABEL, parishSlug, slugify, fmtDate, fmtNum, fmtMoney, isoDate, town, facilityPath } from "./format.ts";
 
 // Short display name for long TRI chemical names, e.g. "Nitrate compounds (water dissociable; ...)" -> "Nitrate compounds". Full name stays on the record page.
@@ -154,11 +155,11 @@ function trio(cells: Cell[]) {
   <p class="how trio-how">How to read these charts: each bar is one year, and the number above it is that year's total. Bars start at zero, and each chart has its own scale. A lighter bar is a year still in progress, labeled with the last date in the data. "Show as table" lists every value.</p>`;
 }
 const SRC_TRI = SRC["Toxics Release Inventory"], SRC_NRC = SRC["National Response Center"], SRC_ECHO = SRC["EPA ECHO"];
-async function mapFor(parish?: string) {
+async function mapFor(parish?: string, brief = false) {
   const y = new Date().getUTCFullYear() - 1; const { fac, nrc } = await db.mapPoints(y, parish);
   const pts: MapPt[] = [...fac.map((f: any) => ({ lat: Number(f.lat), lon: Number(f.lon), kind: "fac" as const, label: softCase(f.facility_name), href: facilityPath(f.trifd, f.facility_name) })),
     ...nrc.map((r: any) => ({ lat: Number(r.lat), lon: Number(r.lon), kind: "nrc" as const, label: `NRC report ${r.seqnos}, ${fmtDate(r.incident_at)}${r.nearest_city ? `, near ${softCase(r.nearest_city)}` : ""}`, href: recPath("nrc", r.seqnos, [r.incident_type, r.nearest_city, isoDate(r.incident_at)]) }))];
-  return riverMap({ parish, points: pts, nrcYear: String(y), id: parish ? "mp" : "mh" });
+  return riverMap({ parish, points: pts, nrcYear: String(y), id: parish ? "mp" : "mh", brief });
 }
 
 // ---------- inspections and water-permit values (facility pages) ----------
@@ -230,6 +231,7 @@ const THINGS_TO_KNOW = `<ul class="know">
   <li><b>Being on this site does not mean anyone did anything wrong.</b> We show the records as the government lists them and link each one to its source. <a href="/about#interpret">More on reading these records</a>.</li></ul>`;
 export const BASICS_CSS = `.basics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 40px;padding:22px 0 8px;border-top:1px solid var(--rule)}
 .bx .big{font-size:2rem;line-height:1.15;margin:0 0 6px}.bx p{margin:0 0 10px;color:var(--ink2);font-size:.95rem;line-height:1.5}.bx .bbars{margin:4px 0 12px}.bx .bbars svg.tb{display:block;height:150px;width:auto;max-width:100%}.bx .more{display:inline-block;margin-top:2px}
+.hb .bl{margin:0 0 8px;font:.95rem/1.45 var(--sans);color:var(--ink2)}.hb .bf{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;font-family:var(--sans);font-size:.9rem}.hb .bbars svg.tb{height:110px}
 .hero .zip{margin:22px 0 0;font-family:var(--sans)}.hero .zip label{display:block;font-size:.9rem;color:var(--ink2);margin-bottom:6px}.hero .zip div{display:flex;gap:10px}
 .hero .zip input{font:inherit;font-size:1.05rem;padding:8px 10px;border:1px solid #c9c6ba;border-radius:2px;background:#fff;color:var(--ink);width:8.5em}
 .hero .zip button{font:inherit;font-size:1rem;padding:9px 16px;border:1px solid var(--ink);border-radius:2px;background:var(--ink);color:var(--bg);cursor:pointer}.hero .zip button:hover{background:var(--ink2)}
@@ -242,20 +244,80 @@ details.deep{border-top:1px solid var(--line);padding:14px 0;margin:0 0 18px;max
 @media (max-width:860px){.basics{grid-template-columns:minmax(0,1fr)}.bx{padding-bottom:6px;border-bottom:1px solid var(--line)}.bx:last-child{border-bottom:0}}`;
 
 // ---------- home ----------
+// Max's UX spec (2026-12-16): fewer words, more visuals. Hero of two lines and a ZIP box; three basics cards (big number,
+// bars, one-line label, source badge); the map; an "In the news" card; one tabbed explorer (Releases, Incidents,
+// Enforcement, Inspections) in place of the wall of charts. Each source's caveat sits once, in its badge.
+function homeBasics(ms: { tri: any[]; nrc: any[]; echo: any[] }) {
+  const hiNow = new Date().getUTCFullYear();
+  const tlo = Number(ms.tri[0]?.year ?? hiNow - 5), thi = Number(ms.tri.at(-1)?.year ?? tlo);
+  const triPts = airWater(ms.tri, tlo, thi), triFac = yearSeries(ms.tri, "facilities", tlo, thi);
+  const nlo = Math.max(Number(ms.nrc[0]?.year ?? hiNow - 5), tlo + 1);
+  const nrcPts = yearSeries(ms.nrc, "reports", nlo, hiNow, y => (y === hiNow ? partial(ms.nrc.at(-1)?.last) ?? `through ${fmtDate(new Date())}` : undefined), true);
+  const ePts = yearSeries(ms.echo, "formal", 2022, hiNow, y => (y === hiNow ? partial(ms.echo.at(-1)?.last) ?? `through ${fmtDate(new Date())}` : undefined), true);
+  const t = lastFull(triPts), f = triFac.find(p => p.x === t?.x)?.v ?? 0, n = lastFull(nrcPts), e = lastFull(ePts);
+  const card = (big: string, pts: Pt[], label: string, line: string, b: BadgeKind, href: string, link: string) =>
+    `<div class="bx"><div class="big">${big}</div>${pts.length > 1 ? `<div class="bbars">${tileBars(pts.slice(-6), false, label)}</div>` : ""}<p class="bl">${line}</p><div class="bf">${badge(b)}<a class="more" href="${esc(href)}">${esc(link)} →</a></div></div>`;
+  return `<section class="basics hb">${[
+    t ? card(`${short(t.v!)} lb`, triPts, "Pounds reported released to air and water, by year", `Released to air and water, ${t.x} · ${plural(f, "plant", "plants")}`, "tri", "/chemicals", "Which chemicals") : "",
+    n ? card(plural(n.v!, "call", "calls"), nrcPts, "Calls to the National Response Center, by year", `Calls about possible oil or chemical releases, ${n.x}`, "nrc", "/records?source=nrc", "See the calls") : "",
+    e ? card(plural(e.v!, "action", "actions"), ePts, "Formal enforcement actions listed in EPA ECHO, by year", `Enforcement actions by EPA and LDEQ, ${e.x}`, "echo", "/records?source=echo", "See the actions") : "",
+  ].join("")}</section>`;
+}
+function homeExplorer(m: { tri: any[]; nrc: any[]; echo: any[]; insp: any[]; dmr: any[] }) {
+  const hiNow = new Date().getUTCFullYear();
+  const cap = (b: BadgeKind, text: string, src: string) => `<div class="vizcap">${badge(b)}${text} Source: ${src}.</div>`;
+  // Releases: air, water, land and underground, stacked by year; one toggle per category.
+  const tlo = Number(m.tri[0]?.year ?? hiNow - 5), thi = Number(m.tri.at(-1)?.year ?? tlo);
+  const ty: string[] = []; for (let y = tlo; y <= thi; y++) ty.push(String(y));
+  const tv = (k: string) => ty.map(y => { const r = m.tri.find((x: any) => String(x.year) === y); return r && r[k] !== null && r[k] !== undefined ? Number(r[k]) : null; });
+  const cats: Series[] = [{ label: "Air", cls: "s-air", vals: tv("air") }, { label: "Water", cls: "s-water", vals: tv("water") }, { label: "Land and underground", cls: "s-land", vals: tv("land") }];
+  const rel = tabs("rc", [
+    { id: "all", label: "All three", body: stackChart({ years: ty, series: cats, label: "Pounds reported released on site, by year, air, water and land", unit: "lb" }) },
+    ...cats.map(c => ({ id: c.cls.slice(2), label: c.label, body: stackChart({ years: ty, series: [c], label: `Pounds reported released to ${c.label.toLowerCase()}, by year`, unit: "lb" }) }))],
+    { pills: true, aria: "Where the chemicals went" });
+  const releases = rel + cap("tri", `Pounds reported released on site each year, summed across chemicals (k = thousand, M = million). Land and underground includes landfills and injection wells. Shipments off site are on <a href="/numbers">the numbers page</a>.`, "EPA Toxics Release Inventory");
+  // Incidents: NRC calls by year, split by whether the caller said material reached water.
+  const nlo = Math.max(Number(m.nrc[0]?.year ?? hiNow - 5), tlo + 1); const ny: string[] = []; for (let y = nlo; y <= hiNow; y++) ny.push(String(y));
+  const nrow = (y: string) => m.nrc.find((x: any) => String(x.year) === y);
+  const nPart = ny.map(y => (Number(y) === hiNow ? partial(m.nrc.at(-1)?.last) ?? `through ${fmtDate(new Date())}` : undefined));
+  const incidents = stackChart({ years: ny, partial: nPart, label: "Calls to the National Response Center, by year", unit: "calls", series: [
+    { label: "Caller said it reached water", cls: "s-nrcw", vals: ny.map(y => Number(nrow(y)?.water ?? 0)) },
+    { label: "Other calls", cls: "s-nrco", vals: ny.map(y => Number(nrow(y)?.reports ?? 0) - Number(nrow(y)?.water ?? 0)) }] })
+    + cap("nrc", `Calls made each year about possible oil or chemical releases. A starred year is still in progress.`, "National Response Center");
+  // Enforcement: formal actions by year, with the penalties listed under each year.
+  const ey: string[] = []; for (let y = 2022; y <= hiNow; y++) ey.push(String(y));
+  const erow = (y: string) => m.echo.find((x: any) => String(x.year) === y);
+  const enforcement = stackChart({ years: ey, partial: ey.map(y => (Number(y) === hiNow ? partial(m.echo.at(-1)?.last) ?? `through ${fmtDate(new Date())}` : undefined)), label: "Formal enforcement actions listed, by year", unit: "actions",
+    series: [{ label: "Formal actions", cls: "s-echo", vals: ey.map(y => Number(erow(y)?.formal ?? 0)) }],
+    sub: ey.map(y => { const p = Number(erow(y)?.penalties ?? 0); return p > 0 ? compactNum(p, true) : "none listed"; }) })
+    + cap("echo", `Orders, consent agreements and penalty actions each year; the row under the years is the penalties listed. Notices and warning letters are on <a href="/numbers">the numbers page</a>.`, "EPA ECHO");
+  // Inspections, and the water-permit ratio bar with a year selector.
+  const iy = ey, irow = (y: string) => m.insp.find((x: any) => String(x.year) === y);
+  const iPart = iy.map(y => (Number(y) === hiNow ? partial(m.insp.at(-1)?.last) ?? `through ${fmtDate(new Date())}` : undefined));
+  const dRows = iy.map(y => { const r = m.dmr.find((x: any) => String(x.year) === y); return { year: y, ex: Number(r?.ex ?? 0), vals: Number(r?.vals ?? 0), partial: Number(y) === hiNow ? partial(m.dmr.at(-1)?.last) ?? "so far" : undefined }; }).filter(r => r.vals > 0);
+  const dCk = Math.max(0, dRows.map(r => !r.partial).lastIndexOf(true));
+  const inspections = `<div class="vizgrid"><div><h3>Inspections listed</h3>${stackChart({ years: iy, partial: iPart, label: "Inspections listed, by year", unit: "inspections", series: [{ label: "Inspections", cls: "s-insp", vals: iy.map(y => Number(irow(y)?.n ?? 0)) }] })}
+    ${cap("insp", `Clean Air Act, Clean Water Act and hazardous-waste inspections by EPA or LDEQ.`, "EPA ECHO")}</div>
+    ${dRows.length ? `<div><h3>Water-permit values above a limit</h3>${ratioBars("dmr", dRows, dCk)}${cap("dmr", `Each value a plant reported against a limit on its water permit; the dark part is the share ECHO marks above the limit.`, "EPA ECHO")}</div>` : ""}</div>`;
+  return tabs("hx", [
+    { id: "releases", label: "Releases", body: releases }, { id: "incidents", label: "Incidents", body: incidents },
+    { id: "enforcement", label: "Enforcement", body: enforcement }, { id: "inspections", label: "Inspections", body: inspections }], { aria: "Record type" })
+    + `<div class="cta"><a class="more" href="/numbers">Every measure, year by year →</a></div>`;
+}
 export async function home() {
   const [ms, notable, parishes] = await Promise.all([db.measures(), db.feed({ notable: true, page: 1, limit: 5 }), db.scopeParishes()]);
-  const hero = `<h1>What's being reported ${PLACES}?</h1>
-  <p>Plants ${PLACES} have to report some of the chemicals they release. Government agencies also log calls about possible oil or chemical releases, and the enforcement actions they take. This site gathers those public records in one place, in plain language, with a link to the original for every one.</p>
+  const hero = `<h1>Environmental records for ${parishes.length} Louisiana parishes</h1>
+  <p>Public EPA, state and incident-call records in one place, each linked to its government source.</p>
   <form class="zip" method="get" action="/near"><label for="hzip">See what's near you: enter a Louisiana ZIP code</label><div><input id="hzip" name="zip" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="70057" autocomplete="postal-code" required><button type="submit">Look up</button></div></form>
-  <p class="pq">Parishes covered: ${parishes.map(p => `<a href="/parishes/${parishSlug(p)}">${esc(PARISH_LABEL(p).replace(" Parish", ""))}</a>`).join(" · ")}</p>`;
-  const where = COVERED;
-  const body = `<style>${FEATURE_CSS}${BASICS_CSS}</style>${dowFeature()}
-  ${panel({ kicker: "The basics", title: "The most recent full year, in three numbers", body: basics(areaBasics(ms, where, { tri: ["/chemicals", "Which chemicals"], nrc: ["/records?source=nrc", "See the reports"], echo: ["/records?source=echo", "See the actions"] })) + BASICS_HOW })}
-  ${panel({ id: "map", kicker: "Where", title: "Where the facilities are", sub: `Each dot is a plant that files chemical release reports. Click a parish or a dot to see its records.`, body: await mapFor() })}
-  ${panel({ id: "measures", kicker: "Year by year", title: "Every measure, in charts", sub: `Each chart is one measure for ${COVERED}, from one government source named above its group. Underlined terms link to plain definitions.`, body: measuresTable(ms) })}
-  ${panel({ kicker: "Latest", title: "Recent larger records", sub: `The newest records above set size limits (for example, penalties of $10,000 or more, or callers saying 100+ gallons reached water). <a href="/about#size">How the limits work</a>.`, body: feedList(notable.rows) + `<div class="cta"><a class="more" href="/records">Every record, newest first →</a></div>` })}
-  ${panel({ kicker: "Reading these records", title: "Four things to know", body: THINGS_TO_KNOW })}
-  ${panel({ kicker: "Go deeper", title: "Find what you're looking for", body: GO_DEEPER })}`;
+  <p class="pq"><a href="/parishes">Browse the ${parishes.length} parishes →</a></p>`;
+  const body = `<style>${FEATURE_CSS}${BASICS_CSS}${HOMEVIZ_CSS}</style>
+  ${panel({ kicker: "The basics", title: "The latest full year", body: homeBasics(ms) })}
+  ${panel({ id: "map", kicker: "Where", title: "Where reports come from", body: await mapFor(undefined, true) })}
+  ${newsCard(badge("tri"))}
+  ${panel({ id: "explore", kicker: "Year by year", title: "Explore the records", body: homeExplorer(ms as any) })}
+  ${panel({ kicker: "Latest", title: "Recent larger records", sub: `Newest records above set size limits. <a href="/about#size">How the limits work</a>.`, body: feedList(notable.rows) + `<div class="cta"><a class="more" href="/records">Every record, newest first →</a></div>` })}
+  <section class="panel"><details class="deep"><summary>Four things to know when reading these records</summary>${THINGS_TO_KNOW}</details></section>
+  ${panel({ kicker: "Go deeper", title: "Find what you're looking for", body: GO_DEEPER })}${BADGE_JS}`;
   return page({ title: `${SITE}: chemical release, incident and enforcement records ${PLACES}`, shortTitle: `${SITE}: Louisiana parish environmental records`, path: "/", hero, body,
     description: `Plain-language summaries of chemical release reports, incident reports and enforcement records from EPA and the National Response Center for Louisiana parishes ${PLACES}.` });
 }
