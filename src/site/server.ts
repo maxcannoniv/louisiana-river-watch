@@ -23,6 +23,7 @@ const BASE = (Bun.env.SITE_URL || "https://louisianariverwatch.com").replace(/\/
 const DATA_PATH = Bun.env.DATA_PATH || "/tmp/site-data.sqlite";
 const REFRESH_TOKEN = Bun.env.REFRESH_TOKEN || "";
 const MAX_AGE_MS = 26 * 3600_000; // copy again if the collector's notice never came
+const SITEMAP_CHUNK = 25_000; // URLs per record sitemap file (the protocol allows 50,000)
 let building: Promise<void> | null = null;
 function refresh(reason: string) {
   return building ??= (async () => {
@@ -103,13 +104,27 @@ async function route(req: Request): Promise<Response> {
   if (path === DOW_PATH) return html(dowPage(await db.facilityActions("110018861793"), await db.triRecord("1324222834780")));
   if (path === REPORTS_PATH) return html(reportsPage());
   if (path === REGION_PATH) { const [rows, years] = await Promise.all([db.dioxaneByFacilityYear(), db.triYears()]); return html(regionPage(rows, years)); }
-  if (path === "/sitemap.xml") {
+  // Sitemaps: /sitemap.xml is an index of smaller files (a single sitemap may hold at most 50,000 URLs, and the
+  // statewide site has more). /sitemap-pages.xml holds hub pages (home, topics, facilities, parishes, chemicals);
+  // /sitemap-<tri|echo|nrc>-<n>.xml hold record pages, SITEMAP_CHUNK per file.
+  if (path === "/sitemap.xml" || /^\/sitemap-(pages|tri|echo|nrc)(-\d+)?\.xml$/.test(path)) {
     if (!INDEXING) return new Response("", { status: 404 });
+    const xml = (body: string) => new Response(`<?xml version="1.0" encoding="UTF-8"?>${body}`, { headers: headers("application/xml") });
+    const urlset = (urls: string[]) => xml(`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map(x => `<url><loc>${esc(BASE + x)}</loc></url>`).join("")}</urlset>`);
     const ids = await db.sitemapIds();
-    const urls = ["/", ...TOPIC_PATHS, REPORTS_PATH, "/records", "/numbers", "/facilities", "/parishes", "/chemicals", FILTERS_PATH, DIOXANE_FILTER_PATH, "/glossary", "/near", "/about", "/contact", ...(await chemicalSlugs()), ...(await db.facilityIdsForSitemap()).map((r: any) => bp.facilityPath(r.trifd, r.n)), ...(await db.scopeParishes()).map(p => `/parishes/${parishSlug(p)}`),
-      ...ids.map((r: any) => r.kind === "tri" ? recordPath("tri", r.rid, [softCase(r.s), r.a, r.e]) : r.kind === "echo" ? recordPath("echo", r.rid, [softCase(r.s), r.a, r.e]) : recordPath("nrc", r.rid, [r.a, r.s, r.e]))];
-    return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.slice(0, 50000).map(x => `<url><loc>${esc(BASE + x)}</loc></url>`).join("")}</urlset>`, { headers: headers("application/xml") });
+    const kinds = ["tri", "echo", "nrc"] as const;
+    const byKind = (k: string) => ids.filter((r: any) => r.kind === k);
+    if (path === "/sitemap.xml") {
+      const files = ["/sitemap-pages.xml", ...kinds.flatMap(k => Array.from({ length: Math.ceil(byKind(k).length / SITEMAP_CHUNK) }, (_, i) => `/sitemap-${k}-${i + 1}.xml`))];
+      return xml(`<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${files.map(f => `<sitemap><loc>${esc(BASE + f)}</loc></sitemap>`).join("")}</sitemapindex>`);
+    }
+    if (path === "/sitemap-pages.xml") return urlset(["/", ...TOPIC_PATHS, REPORTS_PATH, "/records", "/numbers", "/facilities", "/parishes", "/chemicals", FILTERS_PATH, DIOXANE_FILTER_PATH, "/glossary", "/near", "/about", "/contact", ...(await chemicalSlugs()), ...(await db.facilityIdsForSitemap()).map((r: any) => bp.facilityPath(r.trifd, r.n)), ...(await db.scopeParishes()).map(p => `/parishes/${parishSlug(p)}`)]);
+    const [, k, n] = path.match(/^\/sitemap-(tri|echo|nrc)-(\d+)\.xml$/) || [];
+    const chunk = k ? byKind(k).slice((+n - 1) * SITEMAP_CHUNK, +n * SITEMAP_CHUNK) : [];
+    if (!chunk.length) return new Response("Not found", { status: 404, headers: { "content-type": "text/plain" } });
+    return urlset(chunk.map((r: any) => r.kind === "nrc" ? recordPath("nrc", r.rid, [r.a, r.s, r.e]) : recordPath(r.kind, r.rid, [softCase(r.s), r.a, r.e])));
   }
+
 
   if (path === "/") {
     // Old feed links used filter params on "/": send those to /records. Anything else (fbclid, utm_*, etc. added by
@@ -250,7 +265,7 @@ const server = Bun.serve({
     try {
       const res = await route(req);
       const p = decodeURIComponent(new URL(req.url).pathname);
-      const ok = res.status === 200 && (indexable(p) || p === "/robots.txt" || p === "/sitemap.xml" || (INDEXNOW_KEY && p === `/${INDEXNOW_KEY}.txt`));
+      const ok = res.status === 200 && (indexable(p) || p === "/robots.txt" || /^\/sitemap(-[a-z]+(-\d+)?)?\.xml$/.test(p) || (INDEXNOW_KEY && p === `/${INDEXNOW_KEY}.txt`));
       if (!ok) res.headers.set("x-robots-tag", "noindex, nofollow");
       return EXCLUDE_IPS.length && excludedIp(req) ? await dropBeacon(res) : res;
     }
