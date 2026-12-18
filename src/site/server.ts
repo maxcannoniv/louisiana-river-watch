@@ -67,6 +67,7 @@ const PREVIEW_BOTS = "User-agent: facebookexternalhit\nUser-agent: Facebot\nUser
 const headers = (type = "text/html; charset=utf-8", extra: Record<string, string> = {}) => ({
   "content-type": type, "cache-control": "public, max-age=300", "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin", ...extra,
 });
+const FONTS = new Set(["et-book-roman-line-figures.woff", "et-book-display-italic-old-style-figures.woff", "et-book-bold-line-figures.woff"]);
 const html = (s: string, status = 200) => new Response(s, { status, headers: headers() });
 const INDEXNOW_KEY = (Bun.env.INDEXNOW_KEY || "").replace(/[^A-Za-z0-9-]/g, "");
 const notFound = () => html(page({ title: "Not found", path: "/404", body: `<h1>Record not found</h1><p>This record is not in the database. <a href="/">Back to all records</a>.</p>` }), 404);
@@ -84,6 +85,9 @@ async function route(req: Request): Promise<Response> {
   if (host.startsWith("www.") && path !== "/healthz") return Response.redirect(BASE + u.pathname + u.search, 301); // one canonical host
   if (path === "/healthz") return db.isOpen() ? new Response("ok") : new Response("loading data", { status: 503 });
   if (INDEXNOW_KEY && path === `/${INDEXNOW_KEY}.txt`) return new Response(INDEXNOW_KEY, { headers: headers("text/plain") });
+  // ET Book (MIT licence, public/fonts/LICENSE-et-book.txt), served from the site itself: no outside font service.
+  const font = /^\/fonts\/(et-book-[a-z-]+\.woff)$/.exec(path);
+  if (font && FONTS.has(font[1])) return new Response(Bun.file(new URL(`../../public/fonts/${font[1]}`, import.meta.url)), { headers: headers("font/woff", { "cache-control": "public, max-age=31536000, immutable" }) });
   if (path === "/og-home.png") return new Response(Bun.file(new URL("../../public/og-home.png", import.meta.url)), { headers: headers("image/png", { "cache-control": "public, max-age=86400" }) });
   if (path === "/robots.txt") {
     const body = INDEXING ? `User-agent: *\nAllow: /\nSitemap: ${BASE}/sitemap.xml\n`
@@ -144,7 +148,7 @@ async function route(req: Request): Promise<Response> {
     const base = `/parishes/${m[1]}`;
     const [{ f, rows, total, form }, pp] = await Promise.all([feedFor(u, base, parish), bp.parishPage(parish)]);
     return html(page({ title: pp.title, shortTitle: pp.short, fullTitle: true, path: base, description: pp.desc, jsonld: pp.jsonld,
-      body: `<div class="crumb"><a href="/parishes">Parishes</a> › ${esc(PARISH_LABEL(parish))}</div><h1>${pp.h1}</h1>${pp.lead}${pp.overview}<section class="panel"><div class="kicker">Records</div><h2>Every record for this parish</h2><p class="sub">Newest first. Search or filter, and open any record for a plain summary and a link to the source.</p>${notableToggle(f, base)}${form}${feedList(rows)}${pager(f, total, base)}</section>` }));
+      body: `<div class="crumb"><a href="/parishes">Parishes</a> › ${esc(PARISH_LABEL(parish))}</div><h1>${pp.h1}</h1>${pp.lead}${pp.overview}<section class="panel"><h2>Every record for this parish</h2><p class="sub">Newest first. Search or filter, and open any record for a plain summary and a link to the source.</p>${notableToggle(f, base)}${form}${feedList(rows)}${pager(f, total, base)}</section>` }));
   }
 
   m = /^\/records\/(tri|echo|nrc)\/([0-9a-f]+)(?:-[a-z0-9-]*)?$/.exec(path);

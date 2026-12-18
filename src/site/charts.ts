@@ -49,22 +49,22 @@ export const meter = (v: number, max: number) => `<span class="meter" aria-hidde
 export function spark(pts: Pt[], label: string) {
   const n = pts.length, step = 7, bw = 4, H = 16, W = Math.max(step, n * step - (step - bw)), max = Math.max(1, ...pts.map(p => p.v ?? 0));
   const bars = pts.map((p, i) => { const x = i * step;
-    if (p.v === null || p.v <= 0) return `<rect x="${x}" y="${H - 1}" width="${bw}" height="1" fill="#c8c6bd"/>`;
+    if (p.v === null || p.v <= 0) return `<rect x="${x}" y="${H - 1}" width="${bw}" height="1" style="fill:var(--bar-none)"/>`;
     const h = Math.max(1.5, (p.v / max) * H);
-    return `<rect x="${x}" y="${(H - h).toFixed(1)}" width="${bw}" height="${h.toFixed(1)}" fill="${i === n - 1 ? "#2b2b2b" : "#a9a69c"}"/>`; }).join("");
+    return `<rect x="${x}" y="${(H - h).toFixed(1)}" width="${bw}" height="${h.toFixed(1)}" style="fill:${i === n - 1 ? "var(--dark)" : "var(--bar-quiet)"}"/>`; }).join("");
   return `<svg class="spark" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(label)}: ${esc(pts.map(p => `${p.x} ${fmtVal(p.v)}`).join(", "))}">${bars}</svg>`;
 }
 
 export const CHART_CSS = `
 .fig{margin:4px 0 0}.fig figcaption{margin:0 0 10px}svg.chart{width:100%;max-width:680px;height:auto;display:block;overflow:visible}.chart.small{max-width:280px}
-.chart .base{stroke:#8a877d;stroke-width:1}.chart .bar{fill:var(--data)}.chart .bar.part{fill:var(--data-light)}
+.chart .base{stroke:var(--axis);stroke-width:1}.chart .bar{fill:var(--data)}.chart .bar.part{fill:var(--data-light)}
 .chart .ax{font:12px var(--sans);fill:var(--muted);font-variant-numeric:tabular-nums}.chart .ax.nt{font-size:11px}.chart .vl{font:12px var(--sans);fill:var(--ink);font-variant-numeric:tabular-nums}
 .chart .hit:hover .bar,.chart .hit:focus .bar{fill:var(--ink)}.chart .hit:focus{outline:none}
 .fig .src{font:12px/1.5 var(--sans);color:var(--muted);margin:6px 0 0}
 details.tv{font:13px var(--sans);margin-top:6px}details.tv summary{cursor:pointer;color:var(--muted)}details.tv table{max-width:420px}
 svg.spark{display:inline-block;vertical-align:-2px}
-.meter{display:inline-block;width:120px;height:6px;background:#ebe9e0;vertical-align:middle;margin-right:8px}.meter span{display:block;height:6px;background:var(--data)}
+.meter{display:inline-block;width:120px;height:6px;background:var(--track);vertical-align:middle;margin-right:8px}.meter span{display:block;height:6px;background:var(--data)}
 @media (max-width:860px){.chart .ax{font-size:19px}.chart .ax.nt{font-size:17px}.chart .vl{font-size:19px}.chart.small .ax,.chart.compact .ax{font-size:12px}.chart.compact .ax.nt{font-size:11px}.chart.compact .vl{font-size:12px}}
-#tip{position:fixed;pointer-events:none;background:#2b2b2b;color:#fffff8;font:13px var(--sans);padding:4px 7px;display:none;z-index:9;max-width:280px}
+#tip{position:fixed;pointer-events:none;background:var(--dark);color:var(--bg);font:13px var(--sans);padding:4px 7px;display:none;z-index:9;max-width:280px}
 `;
 export const CHART_JS = `<div id="tip" role="status"></div><script>(()=>{const t=document.getElementById('tip');const show=(e,el)=>{t.textContent=el.dataset.tip;t.style.display='block';const r=el.getBoundingClientRect();const x=e&&e.clientX?e.clientX:r.left+r.width/2,y=e&&e.clientY?e.clientY:r.top;t.style.left=Math.min(innerWidth-290,x+12)+'px';t.style.top=(y-36)+'px'};document.querySelectorAll('[data-tip]').forEach(el=>{el.addEventListener('pointermove',e=>show(e,el));el.addEventListener('focus',()=>show(null,el));el.addEventListener('pointerleave',()=>t.style.display='none');el.addEventListener('blur',()=>t.style.display='none')})})()</script>`;

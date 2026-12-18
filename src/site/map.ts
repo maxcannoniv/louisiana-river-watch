@@ -52,11 +52,11 @@ export function miles(a: [number, number], b: [number, number]) {
 }
 
 export const MAP_CSS = `h3.maparea{margin-top:22px}.mapgrid .how,.mapgrid .src{display:none}.mapgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 28px}@media (max-width:860px){.mapgrid{grid-template-columns:minmax(0,1fr)}}h3.maparea{font:600 .95rem var(--sans);margin:22px 0 4px}h3.maparea:first-child{margin-top:4px}figure.map{margin:8px 0 0}.map .src{font:12px/1.5 var(--sans);color:var(--muted);margin:6px 0 0}figure.map svg{width:100%;max-width:820px;height:auto;display:block;overflow:hidden}figure.map.zoom svg{max-width:680px}
-.map .pa{fill:#f4f2e8;stroke:#8a877d}.map .pa.on{fill:#e6e2d2}.map a:hover .pa{fill:#ebe8da}.pa.off{fill:#c9c5b8}.map .rv{fill:none;stroke:#9fb3c6;stroke-linejoin:round;stroke-linecap:round}
-.map .pl{font-family:var(--sans);fill:var(--muted);text-anchor:middle;pointer-events:none;letter-spacing:.02em}
-.map .fac circle{fill:#2b2b2b;stroke:#fffff8}.map .nrc circle{fill:#fffff8;stroke:var(--nrc)}.map a:hover circle{fill:var(--link)}
+.map .pa{fill:var(--parish);stroke:var(--axis)}.map .pa.on{fill:var(--parish-on)}.map a:hover .pa{fill:var(--parish-hover)}.pa.off{fill:var(--parish-off)}.map .rv{fill:none;stroke:var(--river);stroke-linejoin:round;stroke-linecap:round}
+.map .pl{font-family:var(--sans);fill:var(--muted);text-anchor:middle;pointer-events:none}
+.map .fac circle{fill:var(--dark);stroke:var(--bg)}.map .nrc circle{fill:var(--bg);stroke:var(--nrc)}.map a:hover circle{fill:var(--link)}
 .map .L-nrc{display:none}.map:has(.nrct:checked) .L-nrc{display:inline}.map:has(.fact:not(:checked)) .L-fac{display:none}
 .mapkey{display:flex;gap:6px 22px;flex-wrap:wrap;font:.85rem var(--sans);color:var(--muted);margin-bottom:6px}.mapkey i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
-.mapkey .kfac{background:#2b2b2b}.mapkey .knrc{border:1.5px solid var(--nrc);width:7px;height:7px}.mapkey .koff{background:#c9c5b8;border-radius:1px;width:10px;height:10px;vertical-align:-1px}.mapkey label{cursor:pointer}
+.mapkey .kfac{background:var(--dark)}.mapkey .knrc{border:1.5px solid var(--nrc);width:7px;height:7px}.mapkey .koff{background:var(--parish-off);border-radius:1px;width:10px;height:10px;vertical-align:-1px}.mapkey label{cursor:pointer}
 form.near{display:flex;gap:10px;align-items:end;flex-wrap:wrap;font-family:var(--sans);margin:10px 0 6px}form.near label{display:flex;flex-direction:column;gap:3px;font-size:.8rem;color:var(--muted)}
-form.near input{font:1rem var(--sans);padding:7px 9px;border:1px solid #c9c6ba;border-radius:2px;width:8em;background:#fff}form.near button{font:.92rem var(--sans);padding:8px 16px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);border-radius:2px;cursor:pointer}`;
+form.near input{font:1rem var(--sans);padding:7px 9px;border:1px solid var(--field-line);border-radius:2px;width:8em;background:var(--field)}form.near button{font:.92rem var(--sans);padding:8px 16px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);border-radius:2px;cursor:pointer}`;

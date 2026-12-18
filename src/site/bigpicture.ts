@@ -37,9 +37,12 @@ const SRC: Record<string, string> = {
 const full = (pts: Pt[]) => pts.filter(p => !p.note);
 // A sparkline in a summary figure, with its years stated next to it so the small bars carry their own label.
 const tileSpark = (pts: Pt[], label: string) => (pts.length > 1 ? spark(pts, label) : "");
-const sparkYears = (pts: Pt[]) => (pts.length > 1 ? ` · small bars: ${pts[0].x}–${pts.at(-1)!.x}` : "");
+const sparkYears = (pts: Pt[]) => (pts.length > 1 ? `; small bars: ${pts[0].x}–${pts.at(-1)!.x}` : "");
+// Sections are named by their headings alone (no eyebrow labels). A kicker that names a source is kept, as a plain
+// line under the heading; one that only names the section ("The basics", "Latest") is dropped.
+const fromLine = (k?: string) => (k && /EPA|ECHO|NRC|National Response|Toxics Release|LDEQ/.test(k) ? `<p class="from">${esc(k.replace(/ · /g, ", "))}</p>` : "");
 const panel = (o: { id?: string; kicker?: string; title: string; sub?: string; body: string }) =>
-  `<section class="panel"${o.id ? ` id="${o.id}"` : ""}>${o.kicker ? `<div class="kicker">${esc(o.kicker)}</div>` : ""}<h2>${esc(o.title)}</h2>${o.sub ? `<p class="sub">${o.sub}</p>` : ""}${o.body}</section>`;
+  `<section class="panel"${o.id ? ` id="${o.id}"` : ""}><h2>${esc(o.title)}</h2>${fromLine(o.kicker)}${o.sub ? `<p class="sub">${o.sub}</p>` : ""}${o.body}</section>`;
 type Side = { k: string; v: string; d?: string };
 const side = (items: Side[]) => `<div class="facts-side">${items.map(i => `<div><div class="k">${esc(i.k)}</div><div class="v">${i.v}</div>${i.d ? `<div class="d">${i.d}</div>` : ""}</div>`).join("")}</div>`;
 const chartPanel = (o: { id?: string; kicker: string; title: string; sub: string; pts: Pt[]; unit: string; side: Side[]; caption?: string; source?: string }) =>
@@ -62,8 +65,8 @@ function increaseList(rows: any[], medium: "water" | "air", lo: number) {
     const prev = r.no_prev ? `no ${r.year - 1} form` : `${lb(r["prev_" + medium])} in ${r.year - 1}`;
     return `<li><span class="n"></span>
       <div class="what"><a class="c" href="${esc(recordPath("tri", r.doc, [softCase(r.facility_name), r.chemical, String(r.year)]))}" title="${esc(r.chemical)}">${esc(chemShort(r.chemical))}</a>
-        <div class="f"><a href="${esc(facilityPath(r.trifd, r.facility_name))}">${esc(softCase(r.facility_name))}</a> · ${esc(PARISH_LABEL(r.parish).replace(" Parish", ""))}</div></div>
-      <div class="num"><b>${lb(r[medium])}</b><span>to ${medium} in ${r.year} · ${esc(prev)}</span></div>
+        <div class="f"><a href="${esc(facilityPath(r.trifd, r.facility_name))}">${esc(softCase(r.facility_name))}</a>, ${esc(PARISH_LABEL(r.parish).replace(" Parish", ""))}</div></div>
+      <div class="num"><b>${lb(r[medium])}</b><span>to ${medium} in ${r.year}; ${esc(prev)}</span></div>
       <div class="sp">${spark(pts, `${r.chemical} releases to ${medium} by year`)}</div></li>`; }).join("")}</ul><p class="note">Listed by the size of the reported change. This is not a ranking of facilities, risk or compliance: chemicals differ, and reported pounds alone do not show toxicity, exposure or harm.</p>`;
 }
 
@@ -96,7 +99,7 @@ function dashboard(rows: MRow[], table: string) {
   const tile = (r: MRow) => { const full = r.pts.filter(p => !p.note && p.v !== null), a = full.at(-1), b = full.at(-2), cur = r.pts.at(-1);
     const money = r.fmt(1).startsWith("$");
     return `<div class="tile"><div class="tl">${r.label}</div>
-      ${a ? `<div class="big">${r.fmt(a.v!)}</div><div class="yr">in ${a.x}${b && b.v !== null ? ` · ${b.x}: ${r.fmt(b.v)}` : ""}</div>` : `<div class="big">–</div><div class="yr">no full year in the data</div>`}
+      ${a ? `<div class="big">${r.fmt(a.v!)}</div><div class="yr">in ${a.x}${b && b.v !== null ? `; ${b.x}: ${r.fmt(b.v)}` : ""}</div>` : `<div class="big">–</div><div class="yr">no full year in the data</div>`}
       ${tileBars(r.pts, money, r.plain)}
       ${cur && cur.note && cur.v !== null ? `<div class="so">* ${cur.x} ${esc(cur.note)}: ${r.fmt(cur.v)}</div>` : ""}
       <div class="pl">${esc(r.plain)}</div></div>`; };
@@ -149,7 +152,7 @@ type Cell = { id: string; kicker: string; title: string; pts: Pt[]; unit: string
 function trio(cells: Cell[]) {
   return `<section class="trio">${cells.map(c => { const f = c.pts.filter(p => p.v !== null && !p.note), a = f.at(-1), b = f.at(-2);
     const ch = a && b && b.v ? Math.round(((a.v! - b.v) / b.v) * 100) : null;
-    return `<div class="cell" id="${c.id}"><div class="kicker">${esc(c.kicker)}</div><h2>${esc(c.title)}</h2>
+    return `<div class="cell" id="${c.id}"><h2>${esc(c.title)}</h2>${fromLine(c.kicker)}
     ${a ? `<p class="hl"><b>${c.fmt(a.v!)}</b> in ${a.x}${ch !== null ? `<span>${ch >= 0 ? "+" : "−"}${Math.abs(ch)}% from ${b!.x} (${c.fmt(b!.v!)})</span>` : ""}</p>` : ""}
     ${columns(c.pts, { title: c.title, unit: c.unit, compact: true, source: c.src, how: "" })}<p class="note">${c.note}</p>${c.extra || ""}</div>`; }).join("")}</section>
   <p class="how trio-how">How to read these charts: each bar is one year, and the number above it is that year's total. Bars start at zero, and each chart has its own scale. A lighter bar is a year still in progress, labeled with the last date in the data. "Show as table" lists every value.</p>`;
@@ -199,7 +202,7 @@ const lastFull = (pts: Pt[]) => pts.filter(p => p.v !== null && !p.note).at(-1);
 const plural = (n: number, one: string, many: string) => `${fmtNum(n)} ${n === 1 ? one : many}`;
 function basics(items: Basic[]) {
   return `<section class="basics">${items.map(b => { const recent = b.pts.slice(-6);
-    return `<div class="bx"><div class="big">${b.big}</div>${recent.length > 1 ? `<div class="bbars">${tileBars(recent, !!b.money, b.label)}</div>` : ""}<p>${b.text}</p>${b.more ? `<a class="more" href="${esc(b.more[0])}">${esc(b.more[1])} →</a>` : ""}</div>`; }).join("")}</section>`;
+    return `<div class="bx"><div class="big">${b.big}</div>${recent.length > 1 ? `<div class="bbars">${tileBars(recent, !!b.money, b.label)}</div>` : ""}<p>${b.text}</p>${b.more ? `<a class="more" href="${esc(b.more[0])}">${esc(b.more[1])}</a>` : ""}</div>`; }).join("")}</section>`;
 }
 // Builds the three basics from db.measures() rows for an area (all covered parishes, or one parish).
 function areaBasics(ms: { tri: any[]; nrc: any[]; echo: any[] }, where: string, links: { tri: [string, string]; nrc: [string, string]; echo: [string, string] }): Basic[] {
@@ -230,18 +233,19 @@ const THINGS_TO_KNOW = `<ul class="know">
   <li><b>An enforcement action is an agency step, not a verdict.</b> EPA and the Louisiana Department of Environmental Quality issue orders, agreements and penalties. A listing shows the agency acted; it is not a court finding that a law was broken.</li>
   <li><b>Being on this site does not mean anyone did anything wrong.</b> We show the records as the government lists them and link each one to its source. <a href="/about#interpret">More on reading these records</a>.</li></ul>`;
 export const BASICS_CSS = `.basics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 40px;padding:22px 0 8px;border-top:1px solid var(--rule)}
-.bx .big{font-size:2rem;line-height:1.15;margin:0 0 6px}.bx p{margin:0 0 10px;color:var(--ink2);font-size:.95rem;line-height:1.5}.bx .bbars{margin:4px 0 12px}.bx .bbars svg.tb{display:block;height:150px;width:auto;max-width:100%}.bx .more{display:inline-block;margin-top:2px}
+.bx .big{font-size:2.45rem;line-height:1.05;margin:0 0 8px;font-variant-numeric:lining-nums tabular-nums}.bx p{margin:0 0 10px;color:var(--ink2);font-size:.95rem;line-height:1.5}.bx .bbars{margin:4px 0 12px}.bx .bbars svg.tb{display:block;height:150px;width:auto;max-width:100%}.bx .more{display:inline-block;margin-top:2px}
 .hb .bl{margin:0 0 8px;font:.95rem/1.45 var(--sans);color:var(--ink2)}.hb .bf{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;font-family:var(--sans);font-size:.9rem}.hb .bbars svg.tb{height:110px}
-.hero .zip{margin:22px 0 0;font-family:var(--sans)}.hero .zip label{display:block;font-size:.9rem;color:var(--ink2);margin-bottom:6px}.hero .zip div{display:flex;gap:10px}
-.hero .zip input{font:inherit;font-size:1.05rem;padding:8px 10px;border:1px solid #c9c6ba;border-radius:2px;background:#fff;color:var(--ink);width:8.5em}
-.hero .zip button{font:inherit;font-size:1rem;padding:9px 16px;border:1px solid var(--ink);border-radius:2px;background:var(--ink);color:var(--bg);cursor:pointer}.hero .zip button:hover{background:var(--ink2)}
-.hero .pq{font:.9rem/1.7 var(--sans);color:var(--muted);margin:12px 0 0;max-width:46em}.hero .pq a{color:var(--ink2);white-space:nowrap}
+.hgrid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:28px 56px;align-items:start}.htext{padding-top:18px}.hmap figure.map{margin:0}.hmap figure.map svg{max-width:none}.hmap .mapkey{margin-bottom:2px}
+.hero .zip{margin:28px 0 0;font-family:var(--sans)}.hero .zip label{display:block;font-size:.9rem;color:var(--ink2);margin-bottom:6px}.hero .zip div{display:flex;gap:10px}
+.hero .zip input{font:inherit;font-size:1.15rem;padding:10px 12px;border:1px solid var(--field-line);border-radius:2px;background:var(--field);color:var(--ink);width:8.5em}.hero .zip input:hover{border-color:var(--ink2)}.hero .zip input:focus{border-color:var(--ink)}
+.hero .zip button{font:inherit;font-size:1.05rem;padding:10px 20px;border:1px solid var(--ink);border-radius:2px;background:var(--ink);color:var(--bg);cursor:pointer;transition:background-color .12s ease-out}.hero .zip button:hover{background:var(--ink2)}.hero .zip button:active{transform:translateY(1px)}
+.hero .pq{font:.92rem/1.6 var(--sans);color:var(--muted);margin:14px 0 0;max-width:28em}.hero .pq a{color:var(--ink2);white-space:nowrap}
 ul.know{list-style:none;padding:0;margin:0;max-width:46em}ul.know li{padding:10px 0;border-top:1px solid var(--line)}ul.know li:first-child{border-top:0;padding-top:0}ul.know b{font-weight:600}
 .godeep{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:0 32px;border-top:1px solid var(--line);list-style:none;padding:0;margin:0;max-width:none}
 .godeep li{padding:11px 0;border-bottom:1px solid var(--line)}.godeep a{text-decoration:none}.godeep a:hover{text-decoration:underline}.godeep span{display:block;font:.82rem/1.45 var(--sans);color:var(--muted)}
-.inshort{font-size:1.1rem;color:var(--ink2);max-width:40em}.inshort p{margin:0 0 .6em}
-details.deep{border-top:1px solid var(--line);padding:14px 0;margin:0 0 18px;max-width:none}details.deep>summary{cursor:pointer;font:1.15rem var(--serif);font-style:italic;list-style-position:outside}details.deep[open]>summary{margin-bottom:12px}
-@media (max-width:860px){.basics{grid-template-columns:minmax(0,1fr)}.bx{padding-bottom:6px;border-bottom:1px solid var(--line)}.bx:last-child{border-bottom:0}}`;
+.inshort{font-size:1.2rem;line-height:1.5;color:var(--ink2);max-width:36em}.inshort p{margin:0 0 .6em}
+details.deep{border-top:1px solid var(--line);padding:14px 0;margin:0 0 18px;max-width:none}details.deep>summary{cursor:pointer;font:1.15rem var(--serif);font-style:italic;list-style-position:outside}details.deep[open]>summary{margin-bottom:12px}.panel>details.deep{border-top:0;padding-top:0;margin-bottom:0}details.deep>summary{font-size:1.45rem}
+@media (max-width:860px){.hgrid{grid-template-columns:minmax(0,1fr)}.htext{padding-top:0}.basics{grid-template-columns:minmax(0,1fr)}.bx{padding-bottom:6px;border-bottom:1px solid var(--line)}.bx:last-child{border-bottom:0}}`;
 
 // ---------- home ----------
 // Max's UX spec (2026-12-16): fewer words, more visuals. Hero of two lines and a ZIP box; three basics cards (big number,
@@ -256,9 +260,9 @@ function homeBasics(ms: { tri: any[]; nrc: any[]; echo: any[] }) {
   const ePts = yearSeries(ms.echo, "formal", 2022, hiNow, y => (y === hiNow ? partial(ms.echo.at(-1)?.last) ?? `through ${fmtDate(new Date())}` : undefined), true);
   const t = lastFull(triPts), f = triFac.find(p => p.x === t?.x)?.v ?? 0, n = lastFull(nrcPts), e = lastFull(ePts);
   const card = (big: string, pts: Pt[], label: string, line: string, b: BadgeKind, href: string, link: string) =>
-    `<div class="bx"><div class="big">${big}</div>${pts.length > 1 ? `<div class="bbars">${tileBars(pts.slice(-6), false, label)}</div>` : ""}<p class="bl">${line}</p><div class="bf">${badge(b)}<a class="more" href="${esc(href)}">${esc(link)} →</a></div></div>`;
+    `<div class="bx"><div class="big">${big}</div>${pts.length > 1 ? `<div class="bbars">${tileBars(pts.slice(-6), false, label)}</div>` : ""}<p class="bl">${line}</p><div class="bf">${badge(b)}<a class="more" href="${esc(href)}">${esc(link)}</a></div></div>`;
   return `<section class="basics hb">${[
-    t ? card(`${short(t.v!)} lb`, triPts, "Pounds reported released to air and water, by year", `Released to air and water, ${t.x} · ${plural(f, "plant", "plants")}`, "tri", "/chemicals", "Which chemicals") : "",
+    t ? card(`${short(t.v!)} lb`, triPts, "Pounds reported released to air and water, by year", `Released to air and water by ${plural(f, "plant", "plants")}, ${t.x}`, "tri", "/chemicals", "Which chemicals") : "",
     n ? card(plural(n.v!, "call", "calls"), nrcPts, "Calls to the National Response Center, by year", `Calls about possible oil or chemical releases, ${n.x}`, "nrc", "/records?source=nrc", "See the calls") : "",
     e ? card(plural(e.v!, "action", "actions"), ePts, "Formal enforcement actions listed in EPA ECHO, by year", `Enforcement actions by EPA and LDEQ, ${e.x}`, "echo", "/records?source=echo", "See the actions") : "",
   ].join("")}</section>`;
@@ -302,20 +306,21 @@ function homeExplorer(m: { tri: any[]; nrc: any[]; echo: any[]; insp: any[]; dmr
   return tabs("hx", [
     { id: "releases", label: "Releases", body: releases }, { id: "incidents", label: "Incidents", body: incidents },
     { id: "enforcement", label: "Enforcement", body: enforcement }, { id: "inspections", label: "Inspections", body: inspections }], { aria: "Record type" })
-    + `<div class="cta"><a class="more" href="/numbers">Every measure, year by year →</a></div>`;
+    + `<div class="cta"><a class="more" href="/numbers">Every measure, year by year</a></div>`;
 }
 export async function home() {
   const [ms, notable, parishes] = await Promise.all([db.measures(), db.feed({ notable: true, page: 1, limit: 5 }), db.scopeParishes()]);
-  const hero = `<h1>Environmental records for ${parishes.length} Louisiana parishes</h1>
-  <p>Public EPA, state and incident-call records in one place, each linked to its government source.</p>
+  // Visual first (Hallmark redesign): the map of every reporting site is the hero's picture, beside the ZIP box.
+  const hero = `<div class="hgrid"><div class="htext"><h1>Environmental records for ${parishes.length} Louisiana parishes</h1>
+  <p>Chemical release, incident and enforcement records, each linked to its source.</p>
   <form class="zip" method="get" action="/near"><label for="hzip">See what's near you: enter a Louisiana ZIP code</label><div><input id="hzip" name="zip" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="70057" autocomplete="postal-code" required><button type="submit">Look up</button></div></form>
-  <p class="pq"><a href="/parishes">Browse the ${parishes.length} parishes →</a></p>`;
+  <p class="pq">Or <a href="/parishes">browse the ${parishes.length} parishes</a>, or open a parish on the map.</p></div>
+  <div class="hmap" id="map">${await mapFor(undefined, true)}</div></div>`;
   const body = `<style>${FEATURE_CSS}${BASICS_CSS}${HOMEVIZ_CSS}</style>
   ${panel({ kicker: "The basics", title: "The latest full year", body: homeBasics(ms) })}
-  ${panel({ id: "map", kicker: "Where", title: "Where reports come from", body: await mapFor(undefined, true) })}
   ${newsCard(badge("tri"))}
   ${panel({ id: "explore", kicker: "Year by year", title: "Explore the records", body: homeExplorer(ms as any) })}
-  ${panel({ kicker: "Latest", title: "Recent larger records", sub: `Newest records above set size limits. <a href="/about#size">How the limits work</a>.`, body: feedList(notable.rows) + `<div class="cta"><a class="more" href="/records">Every record, newest first →</a></div>` })}
+  ${panel({ kicker: "Latest", title: "Recent larger records", sub: `Newest records above set size limits. <a href="/about#size">How the limits work</a>.`, body: feedList(notable.rows) + `<div class="cta"><a class="more" href="/records">Every record, newest first</a></div>` })}
   <section class="panel"><details class="deep"><summary>Four things to know when reading these records</summary>${THINGS_TO_KNOW}</details></section>
   ${panel({ kicker: "Go deeper", title: "Find what you're looking for", body: GO_DEEPER })}${BADGE_JS}`;
   return page({ title: `${SITE}: chemical release, incident and enforcement records ${PLACES}`, shortTitle: `${SITE}: Louisiana parish environmental records`, path: "/", hero, body,
@@ -356,7 +361,7 @@ export async function numbersPage() {
   ${trio(trioCells)}
   ${panel({ id: "measures", kicker: `All ${N_PARISHES_WORD} parishes`, title: "The records in numbers", sub: "The same measures appear on every parish page. Each comes from one government source, named above each group; this site only adds them up.", body: measuresTable(ms) })}
   ${panel({ kicker: `Toxics Release Inventory · ${hi}`, title: "Reported increases in releases to water", sub: `Facility and chemical pairs with the biggest rise in pounds reported released to water from ${hi - 1} to ${hi}, as the facilities reported them to EPA. Changes from year to year can reflect changes in a facility's production, estimation method or reporting, not only in releases. The small chart shows ${lo}–${hi}; a flat gray mark means no form that year.`, body: increaseList(incW, "water", lo) })}
-  ${panel({ kicker: `Toxics Release Inventory · ${hi}`, title: "Reported increases in releases to air", sub: `Same method, for reported fugitive and stack air releases. Changes from year to year can reflect changes in a facility's production, estimation method or reporting, not only in releases.`, body: increaseList(incA, "air", lo) + `<div class="cta"><a class="more" href="/facilities">Facility directory →</a></div>` })}`;
+  ${panel({ kicker: `Toxics Release Inventory · ${hi}`, title: "Reported increases in releases to air", sub: `Same method, for reported fugitive and stack air releases. Changes from year to year can reflect changes in a facility's production, estimation method or reporting, not only in releases.`, body: increaseList(incA, "air", lo) + `<div class="cta"><a class="more" href="/facilities">Facility directory</a></div>` })}`;
   return page({ title: "The numbers in detail: Louisiana parish environmental records by year", shortTitle: "The numbers in detail", path: "/numbers", body,
     description: `Year-by-year measures of reported chemical releases, NRC incident reports, enforcement, inspections and water-permit values for the Louisiana parishes this site covers, ${PLACES}, each with its government source.` });
 }
@@ -369,7 +374,7 @@ export async function facilities(_u: URL) {
   <p class="sub">The list is alphabetical on purpose: this site does not rank facilities. Pounds alone do not show how harmful a release was, and different chemicals cannot be fairly compared by weight. Each record links to the agency source for the full details.</p>
   <p class="note">${list.length} facilities in ${COVERED} that filed EPA Toxics Release Inventory forms in the years loaded on this site, in alphabetical order.</p>
   <table><thead><tr><th>Facility</th><th>Parish</th><th class="n">TRI reporting years</th><th class="n">Forms</th></tr></thead><tbody>
-  ${list.map((r: any) => `<tr><td><a href="${esc(facilityPath(r.trifd, r.facility_name))}">${esc(softCase(r.facility_name))}</a><div class="note">${[town(r.city), r.parent_co ? `Parent company listed: ${softCase(r.parent_co)}` : ""].filter(Boolean).map(esc).join(" · ")}</div></td><td>${esc(PARISH_LABEL(r.parish).replace(" Parish", ""))}</td><td class="n">${r.first_year === r.last_year ? r.first_year : `${r.first_year}–${r.last_year}`}</td><td class="n">${fmtNum(r.forms)}</td></tr>`).join("")}</tbody></table></section>`;
+  ${list.map((r: any) => `<tr><td><a href="${esc(facilityPath(r.trifd, r.facility_name))}">${esc(softCase(r.facility_name))}</a><div class="note">${[town(r.city), r.parent_co ? `Parent company listed: ${softCase(r.parent_co)}` : ""].filter(Boolean).map(esc).join("; ")}</div></td><td>${esc(PARISH_LABEL(r.parish).replace(" Parish", ""))}</td><td class="n">${r.first_year === r.last_year ? r.first_year : `${r.first_year}–${r.last_year}`}</td><td class="n">${fmtNum(r.forms)}</td></tr>`).join("")}</tbody></table></section>`;
   return page({ title: "Facilities: reported chemical release data, Louisiana parishes", shortTitle: "Facilities: chemical release records", path: "/facilities", body, description: `Directory of facilities in Louisiana ${PLACES} that filed EPA Toxics Release Inventory reports, with links to each facility's records.` });
 }
 
@@ -417,7 +422,7 @@ export async function facilityPage(trifd: string, reqPath: string, loaded?: Load
       <div class="num"><b>${fmtNum(last.air + last.water, 0)} ${(c.unit || "").toLowerCase().startsWith("gram") ? "g" : "lb"}</b><span>air + water, ${last.year}</span></div><div class="sp">${spark(pts, c.chemical)}</div></li>`; }).join("");
   const lastYr = total.filter(p => p.v !== null).at(-1), nChem = chems.filter(c => !(c.unit || "").toLowerCase().startsWith("gram") && Number((c.hist as any[]).at(-1)?.year) === Number(lastYr?.x)).length;
   const notices = echo.length - formal.length;
-  const inShort = `<div class="inshort"><div class="kicker">In short</div>
+  const inShort = `<div class="inshort">
     <p>${esc(name)} is a facility in ${twn ? esc(twn) + ", " : ""}${esc(PARISH_LABEL(i.parish))}, Louisiana, that files yearly chemical release reports with EPA.${i.parent_co ? ` The parent company named in those reports is ${esc(softCase(i.parent_co))}.` : ""}</p>
     ${lastYr ? `<p>For ${lastYr.x}, the facility reported releasing <b>${lb(lastYr.v)}</b> of ${plural(nChem, "chemical", "chemicals")} into the air and water. These are its own figures; EPA publishes them but does not measure them.</p>` : ""}
     ${i.frs_id ? `<p>${echo.length ? `EPA's enforcement database lists <b>${plural(formal.length, "formal enforcement action", "formal enforcement actions")}</b>${formal.length ? ` (${pen > 0 ? `${fmtMoney(pen)} in penalties` : "no penalties"} listed)` : ""} and ${plural(notices, "notice", "notices")} for this facility in the years loaded here.` : `EPA's enforcement database lists no enforcement actions for this facility in the years loaded here.`} An enforcement listing is an agency step, not a court ruling.</p>` : ""}
@@ -425,9 +430,9 @@ export async function facilityPage(trifd: string, reqPath: string, loaded?: Load
   const aka = facilityNames(d, ldeq as any, name);
   const body = `<style>${BASICS_CSS}</style><div class="crumb"><a href="/facilities">Facilities</a> › ${pslug ? `<a href="/parishes/${pslug}">${esc(parish)}</a>` : esc(parish)}</div>
   <h1>${esc(name)}</h1>
-  <p class="where">${twn ? `${esc(twn)}, ` : ""}${esc(parish)}, Louisiana${i.parent_co ? ` · Parent company listed: ${esc(softCase(i.parent_co))}` : ""}</p>
+  <p class="where">${twn ? `${esc(twn)}, ` : ""}${esc(parish)}, Louisiana${i.parent_co ? `. Parent company listed: ${esc(softCase(i.parent_co))}` : ""}</p>
   ${aka.length ? `<p class="note aka">Also listed in government records as: ${aka.map(a => `${esc(a.name)} <span class="src">(${esc(a.src)})</span>`).join("; ")}</p>` : ""}${inShort}
-  ${chartPanel({ kicker: "Toxics Release Inventory", title: "Reported releases to air and water, by year", sub: "All chemicals reported in pounds, summed (chemicals reported in grams are not included). A dash means no TRI forms that year. These are the facility's own reported figures, compiled by EPA; changes can reflect production, estimation method or reporting.", pts: total, unit: "lb", side: [...compare(total, n => lb(n), "Reported"), { k: "Enforcement listings in ECHO", v: `${formal.length} formal`, d: `${echo.length - formal.length} notice${echo.length - formal.length === 1 ? "" : "s"} · ${fmtMoney(pen)} in penalties listed` }] })}
+  ${chartPanel({ kicker: "Toxics Release Inventory", title: "Reported releases to air and water, by year", sub: "All chemicals reported in pounds, summed (chemicals reported in grams are not included). A dash means no TRI forms that year. These are the facility's own reported figures, compiled by EPA; changes can reflect production, estimation method or reporting.", pts: total, unit: "lb", side: [...compare(total, n => lb(n), "Reported"), { k: "Enforcement listings in ECHO", v: `${formal.length} formal`, d: `${echo.length - formal.length} notice${echo.length - formal.length === 1 ? "" : "s"}; ${fmtMoney(pen)} in penalties listed` }] })}
   ${panel({ id: "measures", kicker: "Year by year", title: "Every measure for this facility, in charts", sub: `The same measures as on <a href="/numbers#measures">the numbers in detail</a>, for this facility's TRI forms${i.frs_id ? " and its ECHO listings (FRS ID " + esc(i.frs_id) + ")" : ""}.`, body: measuresTable({ tri: fm.tri, nrc: [], echo: fm.echo, insp: fm.insp, dmr: fm.dmr }, { facility: true, hasEcho: !!i.frs_id, hasDmr: fm.hasDmr }) })}
   ${panel({ kicker: "By chemical", title: "Chemicals this facility reported", sub: `Largest first, by air and water releases over ${lo}–${hi}. The small chart shows each year; a flat gray mark means no form that year.`, body: `<ol class="rlist">${chemRows}</ol>${chems.length > 12 ? `<details class="tv"><summary>All ${chems.length} chemicals</summary><ul>${chems.slice(12).map(c => { const l = (c.hist as any[]).at(-1); return `<li><a href="${esc(recordPath("tri", l.doc, [softCase(i.facility_name), c.chemical, String(l.year)]))}">${esc(c.chemical)}</a></li>`; }).join("")}</ul></details>` : ""}` })}
   ${panel({ kicker: "EPA ECHO", title: "Enforcement listings in EPA ECHO", sub: `ECHO lists dates, laws, agencies and penalties, not the documents themselves. A listing records an agency action; it is not by itself a finding that a law was violated.${i.frs_id ? ` <a href="https://echo.epa.gov/detailed-facility-report?fid=${esc(i.frs_id)}" rel="nofollow">Open the ECHO facility report</a>.` : ""}`,
@@ -513,6 +518,6 @@ export async function parishOverview(parish: string, pre?: { top: any; ms: any }
   ${panel({ kicker: "The basics", title: `${name} in three numbers`, body: (b.length ? basics(b) + BASICS_HOW : `<p>No reports from these sources are recorded for this parish in the years loaded here.</p>`) + `<p class="note">Before reading: release figures are the facilities' own reports; calls to the National Response Center are unchecked first reports; an enforcement action is not a court ruling. <a href="/about#interpret">More on reading these records</a>.</p>` })}
   ${panel({ id: "map", kicker: "Where", title: `Where the facilities are in ${name}`, sub: `Each dot is a plant that files chemical release reports. Click a dot for its records, or a neighboring parish to move there.`, body: await mapFor(parish) })}
   ${panel({ id: "measures", kicker: "Year by year", title: `Every measure for ${name}, in charts`, sub: `The same measures as on <a href="/numbers#measures">the numbers in detail</a>, for ${esc(name)} only.`, body: measuresTable(ms) })}
-  ${top.length ? panel({ id: "facilities", kicker: "Facilities", title: `Plants in ${name} that file chemical release reports`, sub: "In alphabetical order, with the years they filed. This is a directory, not a ranking. Open one to see what it reported.", body: `<ul class="cols2">${top.map((r: any) => `<li><a href="${esc(facilityPath(r.trifd, r.facility_name))}">${esc(softCase(r.facility_name))}</a> <span class="note">${r.city ? esc(town(r.city)) + " · " : ""}${r.first_year === r.last_year ? r.first_year : `${r.first_year}–${r.last_year}`}</span></li>`).join("")}</ul>` }) : ""}
+  ${top.length ? panel({ id: "facilities", kicker: "Facilities", title: `Plants in ${name} that file chemical release reports`, sub: "In alphabetical order, with the years they filed. This is a directory, not a ranking. Open one to see what it reported.", body: `<ul class="cols2">${top.map((r: any) => `<li><a href="${esc(facilityPath(r.trifd, r.facility_name))}">${esc(softCase(r.facility_name))}</a> <span class="note">${r.city ? esc(town(r.city)) + ", " : ""}${r.first_year === r.last_year ? r.first_year : `${r.first_year}–${r.last_year}`}</span></li>`).join("")}</ul>` }) : ""}
   ${inc.length ? panel({ kicker: `Toxics Release Inventory · ${hi}`, title: `Reported increases in releases to water, ${hi - 1} to ${hi}`, sub: `As reported by the facilities. Changes from year to year can reflect changes in a facility's production, estimation method or reporting, not only in releases.`, body: increaseList(inc, "water", lo) }) : ""}`;
 }
