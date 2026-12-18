@@ -318,7 +318,6 @@ async function report() {
   show("TRI top water chemicals, area, latest year", await sql`SELECT chemical, round(water) w, facilities FROM ts_tri_area_chem_year WHERE year=(SELECT max(year) FROM tri_releases) ORDER BY water DESC NULLS LAST LIMIT 12`);
   show("ECHO actions by year and kind", await sql`SELECT year, kind, sum(actions) n, round(sum(penalties)) pen FROM ts_echo_parish_year GROUP BY 1,2 ORDER BY 1,2`);
   show("EDMS documents by year and type (top)", await sql`SELECT extract(year from document_date)::int y, document_type, count(*) FROM edms_documents GROUP BY 1,2 ORDER BY 1 DESC, 3 DESC LIMIT 40`.catch(() => []));
-  show("EDMS-ECHO permit links", await sql`SELECT count(*) links, count(DISTINCT ai) ais, count(DISTINCT registry_id) facilities FROM edms_echo_links`.catch(() => []));
   show("ECHO action types (top 20)", await sql`SELECT kind, action_type, count(*) FROM echo_actions GROUP BY 1,2 ORDER BY 3 DESC LIMIT 20`);
   return "report printed";
 }
