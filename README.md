@@ -8,11 +8,11 @@ Public-records collector and website for louisianariverwatch.com.
 | Source | What | Where from |
 |---|---|---|
 | EPA TRI | Annual company-reported releases, per facility and chemical (all of Louisiana) | TRI Basic Data Files, data.epa.gov |
-| EPA ECHO | Facilities, notices and formal enforcement actions (covered parishes) | echodata.epa.gov REST services |
+| EPA ECHO | Facilities, notices and formal enforcement actions (covered parishes) | ECHO Exporter bulk file (facilities); echodata.epa.gov DFR REST service (actions) |
 | NRC | Initial spill/release caller reports (all of Louisiana) | nrc.uscg.mil annual spreadsheets |
 | LDEQ EDMS | Agency interests (sites) and public document listings: permits, incident reports, enforcement, correspondence (covered parishes) | JSON search used by edms.deq.louisiana.gov |
 
-Environment variables: `SOURCES` (default `tri,echo,nrc`; also `edms`, `report`), `EDMS_START` (first document date for a backfill, e.g. `2021-12-01`) or `EDMS_DAYS` (rolling window, default 45), `TRI_YEARS` (e.g. `2020-2026`; years EPA has not published yet are skipped), `NRC_YEARS` (e.g. `2021-2026`), `ECHO_PARISHES` (comma list).
+Environment variables: `SOURCES` (default `tri,echo,nrc`; also `edms`, `report`), `EDMS_START` (first document date for a backfill, e.g. `2021-12-01`) or `EDMS_DAYS` (rolling window, default 45), `TRI_YEARS` (e.g. `2020-2026`; years EPA has not published yet are skipped), `NRC_YEARS` (e.g. `2021-2026`), `ECHO_PARISHES` (comma list), `ECHO_DFR_MAX` (enforcement reports fetched per run, default 800), `ECHO_DFR_REFRESH_DAYS` (default 30).
 
 ### Tables and views
 - `tri_releases`, `echo_facilities`, `echo_actions`, `nrc_incidents`, `nrc_materials`: one row per source record, with the original fields in `raw`.
@@ -29,7 +29,7 @@ Parish names are normalized to the 64 Louisiana parishes (`normParish`).
 
 To add a parish: add it to an area in `scope.ts`, run `bun scripts/geodata.ts` (see the script header for the three boundary files) to redraw the state map (only needed if outlines or rivers change; adding a parish to scope.ts unshades it automatically), and deploy. No manual backfill is needed:
 - TRI and NRC already load all of Louisiana, so the new parish's history shows at once.
-- ECHO loads every covered parish on each daily run.
+- ECHO reads every covered parish from the ECHO Exporter file on each daily run. Enforcement details are fetched for new facilities first, up to `ECHO_DFR_MAX` a run, so a large addition fills in over a few days. After that, only facilities whose action counts or dates change in the Exporter (or whose last fetch is over 30 days old) are fetched again. This keeps the run under EPA's REST rate limit.
 - LDEQ EDMS: a parish not yet in `edms_backfilled` triggers one statewide document walk from `BASELINE_DATE` (about 20 minutes as of Dec 2026); later runs go back to the 45-day window.
 - ECHO inspections and DMR values (weekly) run again on the next daily run when a parish was added after their last success.
 

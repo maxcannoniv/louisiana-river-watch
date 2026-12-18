@@ -36,7 +36,7 @@ export async function ensureEdmsSchema() {
   CREATE OR REPLACE VIEW edms_echo_links AS
     SELECT DISTINCT a.ai, f.registry_id, 'permit id' AS match_on, id AS matched_value
     FROM edms_ais a, unnest(a.alternate_ids) id
-    JOIN echo_facilities f ON id = ANY (regexp_split_to_array(coalesce(f.raw->>'CWAIDs','') || ' ' || coalesce(f.raw->>'RCRAIDs','') || ' ' || coalesce(f.raw->>'CAAIDs',''), '[ ,]+'))
+    JOIN echo_facilities f ON id = ANY (regexp_split_to_array(coalesce(f.raw->>'CWAIDs', f.raw->>'NPDES_IDS', '') || ' ' || coalesce(f.raw->>'RCRAIDs', f.raw->>'RCRA_IDS', '') || ' ' || coalesce(f.raw->>'CAAIDs', f.raw->>'AIR_IDS', ''), '[[:space:],]+'))
     WHERE id <> '';
   `);
 }
