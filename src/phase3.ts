@@ -232,11 +232,18 @@ export async function collectDmr() {
     if (env.DMR_ONLY && !env.DMR_ONLY.split(",").includes(id)) continue; // for testing a few permits
     if (!["EFF", "ADC", "EXP"].includes(o.PERMIT_STATUS_CODE) && !(o.TERMINATION_DATE && (anyDate(o.TERMINATION_DATE) || "") >= from)) continue;
     permits.set(id, { mm: o.MAJOR_MINOR_STATUS_FLAG, status: o.PERMIT_STATUS_CODE }); }
+  // Permits loaded within the last 6 days are skipped and the rest go oldest first, so a run cut short by the time budget
+  // (DMR_MINUTES, default 60; ECHO rate-limits this service) is picked up by the next daily run instead of starting over.
+  const loaded = new Map<string, string>((await sql`SELECT npdes_id, end_date::text e FROM dmr_permits`).map((r: any) => [r.npdes_id, r.e]));
+  const fresh = new Date(Date.now() - 6 * 86400000).toISOString().slice(0, 10);
+  for (const id of [...permits.keys()]) if ((loaded.get(id) || "") >= fresh) permits.delete(id);
+  const deadline = Date.now() + Number(env.DMR_MINUTES || 60) * 60000; let cut = 0;
   console.log(`DMR: ${permits.size} individual permits to check`);
   const fmt = (iso: string) => `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}`; const today = new Date().toISOString().slice(0, 10);
   let ex = 0, failed = 0, i = 0;
-  const queue = [...permits]; // three at a time: ECHO throttles above about four parallel requests
-  const worker = async () => { for (let next = queue.shift(); next; next = queue.shift()) await one(...next); };
+  const queue = [...permits].sort(([a], [b]) => (loaded.get(a) || "").localeCompare(loaded.get(b) || "")); // never loaded first
+  // three at a time: ECHO throttles above about four parallel requests
+  const worker = async () => { for (let next = queue.shift(); next; next = queue.shift()) { if (Date.now() > deadline) { cut++; continue; } await one(...next); } };
   const one = async (id: string, p: { mm: string; status: string }) => {
     i++; await sleep(400);
     try {
@@ -264,6 +271,8 @@ export async function collectDmr() {
     if (i % 50 === 0) console.log(`DMR: ${i}/${permits.size} permits, ${ex} values above limits so far`);
   };
   await Promise.all([worker(), worker(), worker()]);
+  // Not marked ok while permits remain, so the next daily run continues where this one stopped.
+  if (cut) throw new Error(`partial: time budget used with ${cut} of ${permits.size} permits left (${ex} values above limits stored); continues on the next run`);
   return `${permits.size} permits, ${ex} DMR values above limits since ${from}, ${failed} failed`;
 }
 

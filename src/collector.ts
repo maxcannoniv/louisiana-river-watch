@@ -242,6 +242,9 @@ async function collectEcho() {
   if (seed.length) console.log(`ECHO DFR: ${seed.length} facilities with stored actions seeded from today's Exporter counts`);
 
   const refreshMs = Number(env.ECHO_DFR_REFRESH_DAYS || 30) * 86400000, max = Number(env.ECHO_DFR_MAX || 800);
+  // EPA throttles this service hard (Dec 2026: roughly one request a minute got through after a 429), so each run gets a
+  // time budget, ECHO_DFR_MINUTES (default 20), and the rest of the queue waits for the next daily run.
+  const deadline = Date.now() + Number(env.ECHO_DFR_MINUTES || 20) * 60000;
   const isNew: string[] = [], changed: string[] = [], stale: string[] = [];
   for (const [id, key] of keyOf) { const s = state.get(id);
     if (!s?.at) isNew.push(id); else if (s.key !== key) changed.push(id); else if (Date.now() - new Date(s.at).getTime() > refreshMs) stale.push(id); }
@@ -250,10 +253,11 @@ async function collectEcho() {
   for (const id of toFetch.slice(0, max)) {
     // After a run of failures (EPA's 429 rate limit), stop and leave the rest to the next daily run so other sources still load.
     if (streak >= 10) { console.log(`ECHO DFR: ${streak} failures in a row (rate limit?); stopping after ${done}, the rest load on the next run`); break; }
+    if (Date.now() > deadline) { console.log(`ECHO DFR: time budget used; stopping after ${done}, the rest load on the next run`); break; }
     done++;
     try {
-      await sleep(1000);
-      const j = await get(`https://echodata.epa.gov/echo/dfr_rest_services.get_dfr?output=JSON&p_id=${id}`, "json", 3);
+      await sleep(3000);
+      const j = await get(`https://echodata.epa.gov/echo/dfr_rest_services.get_dfr?output=JSON&p_id=${id}`, "json", 1);
       const R = j?.Results || {}; const out: any[] = [];
       for (const [kind, list] of [["formal", R.FormalActions?.Action || []], ["notice", R.Notices?.Notice || []]] as const)
         for (const a of list as any[]) out.push({ id: hash(id + kind + JSON.stringify(a)), registry_id: id, kind, statute: a.Statute || null, lead_agency: a.LeadAgency || null,
