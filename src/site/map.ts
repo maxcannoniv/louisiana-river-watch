@@ -3,7 +3,7 @@
 // Facilities are TRI facilities at the location their TRI forms list; NRC reports sit where the caller placed them.
 import { MAPS, LA_ZIPS, type Box } from "./geodata.ts";
 import { esc, PARISH_LABEL, parishSlug } from "./format.ts";
-import { SCOPE_PARISHES } from "../scope.ts";
+import { SCOPE_PARISHES, STATEWIDE } from "../scope.ts";
 
 export type MapPt = { lat: number; lon: number; kind: "fac" | "nrc"; label: string; href: string };
 export const project = (box: Box, lat: number, lon: number): [number, number] =>
@@ -15,7 +15,9 @@ function bbox(d: string) { const n = [...d.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].m
 
 // brief: home-page form (Max's spec, 2026-12-16): both layers toggle, NRC shown by default, and one caption line instead of the paragraph.
 export function riverMap(o: { parish?: string; points: MapPt[]; nrcYear?: string; id?: string; brief?: boolean }) {
-  const M = MAPS.la, BOX = M.box, PARISH_PATHS = M.paths;
+  const M = MAPS.la, BOX = M.box;
+  // Census spells it "La Salle"; the collector's parish key (normParish) is "LASALLE".
+  const PARISH_PATHS: Record<string, string> = Object.fromEntries(Object.entries(M.paths).map(([p, d]) => [p === "LA SALLE" ? "LASALLE" : p, d]));
   let vb = [0, 0, BOX.W, BOX.H];
   if (o.parish && PARISH_PATHS[o.parish]) { const [x0, y0, x1, y1] = bbox(PARISH_PATHS[o.parish]); const pad = Math.max(x1 - x0, y1 - y0) * 0.12;
     let w = x1 - x0 + 2 * pad, h = y1 - y0 + 2 * pad; const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
@@ -28,7 +30,7 @@ export function riverMap(o: { parish?: string; points: MapPt[]; nrcYear?: string
   const shapes = Object.entries(PARISH_PATHS).map(([p, d]) => covered.has(p)
     ? `<a href="/parishes/${parishSlug(p)}"><path d="${d}" class="pa${o.parish === p ? " on" : ""}" style="stroke-width:${(0.8 * s).toFixed(2)}"><title>${esc(PARISH_LABEL(p))}</title></path></a>`
     : `<path d="${d}" class="pa off" style="stroke-width:${(0.8 * s).toFixed(2)}"><title>${esc(PARISH_LABEL(p))}: not covered yet</title></path>`).join("");
-  const labels = Object.entries(M.labels).filter(([p]) => covered.has(p))
+  const labels = Object.entries(M.labels).map(([p, xy]) => [p === "LA SALLE" ? "LASALLE" : p, xy] as [string, number[]]).filter(([p]) => covered.has(p))
     .map(([p, [x, y]]) => `<text x="${x}" y="${y}" class="pl" style="font-size:${((o.parish ? 13 : 9.5) * s).toFixed(1)}px">${esc(PARISH_LABEL(p).replace(" Parish", ""))}</text>`).join("");
   const dot = (p: MapPt) => { const [x, y] = project(BOX, p.lat, p.lon); const r = (p.kind === "fac" ? 3.2 : 2.4) * s * (o.parish ? 1 : 0.8);
     return `<a href="${esc(p.href)}" class="${p.kind}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(2)}" style="stroke-width:${(0.9 * s).toFixed(2)}"><title>${esc(p.label)}</title></circle></a>`; };
@@ -36,11 +38,11 @@ export function riverMap(o: { parish?: string; points: MapPt[]; nrcYear?: string
   const nFac = pts.filter(p => p.kind === "fac").length, nNrc = pts.filter(p => p.kind === "nrc").length;
   return `<figure class="map${o.parish ? " zoom" : ""}">
   <div class="mapkey">${o.brief ? `<label><input type="checkbox" id="${id}-fac" class="fact" checked> <i class="kfac"></i>TRI plants (${nFac})</label>` : `<span><i class="kfac"></i>TRI facilities (${nFac})</span>`}
-  <label><input type="checkbox" id="${id}-nrc" class="nrct"${o.brief ? " checked" : ""}> <i class="knrc"></i>${o.brief ? "Incident calls" : "NRC reports"}${o.nrcYear ? `, ${esc(o.nrcYear)}` : ""} (${nNrc})</label><span><i class="koff"></i>Parish not covered yet</span></div>
-  <svg viewBox="${vb.map(v => v.toFixed(1)).join(" ")}" role="img" aria-label="Map of Louisiana${o.parish ? `, zoomed to ${esc(PARISH_LABEL(o.parish))}` : ""}, with ${nFac} TRI facilities${nNrc ? ` and ${nNrc} NRC report locations` : ""}; parishes not covered yet are shaded">
+  <label><input type="checkbox" id="${id}-nrc" class="nrct"${o.brief ? " checked" : ""}> <i class="knrc"></i>${o.brief ? "Incident calls" : "NRC reports"}${o.nrcYear ? `, ${esc(o.nrcYear)}` : ""} (${nNrc})</label>${STATEWIDE ? "" : `<span><i class="koff"></i>Parish not covered yet</span>`}</div>
+  <svg viewBox="${vb.map(v => v.toFixed(1)).join(" ")}" role="img" aria-label="Map of Louisiana${o.parish ? `, zoomed to ${esc(PARISH_LABEL(o.parish))}` : ""}, with ${nFac} TRI facilities${nNrc ? ` and ${nNrc} NRC report locations` : ""}${STATEWIDE ? "" : "; parishes not covered yet are shaded"}">
   ${shapes}<path d="${M.water}" class="rv" style="stroke-width:${((o.parish ? 2.2 : 1.6) * s).toFixed(2)}"/>${labels}
   <g class="L-nrc">${pts.filter(p => p.kind === "nrc").map(dot).join("")}</g><g class="L-fac">${pts.filter(p => p.kind === "fac").map(dot).join("")}</g></svg>
-  ${o.brief ? `<p class="src">Locations show where reports were filed, not chemical spread or exposure. Every dot is the same size. Sources: EPA TRI; National Response Center (locations as given by callers); U.S. Census Bureau; Natural Earth.</p>` : `<p class="how">How to read this: each dark dot is a facility that filed EPA TRI forms, at the location on its forms. Every dot is the same size; open a dot for its name. Tick "NRC reports" to show the places callers gave for incident reports. Shaded parishes are not covered by this site yet. A location on this map does not show where any chemical traveled or who was exposed.</p>
+  ${o.brief ? `<p class="src">Locations show where reports were filed, not chemical spread or exposure. Every dot is the same size. Sources: EPA TRI; National Response Center (locations as given by callers); U.S. Census Bureau; Natural Earth.</p>` : `<p class="how">How to read this: each dark dot is a facility that filed EPA TRI forms, at the location on its forms. Every dot is the same size; open a dot for its name. Tick "NRC reports" to show the places callers gave for incident reports.${STATEWIDE ? "" : " Shaded parishes are not covered by this site yet."} A location on this map does not show where any chemical traveled or who was exposed.</p>
   <p class="src">Sources: EPA TRI facility locations; National Response Center report locations as given by callers. Parish outlines: U.S. Census Bureau. Rivers: Natural Earth.</p>`}</figure>`;
 }
 // ---------- Near me ----------

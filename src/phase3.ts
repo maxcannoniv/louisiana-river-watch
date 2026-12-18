@@ -191,6 +191,11 @@ async function loadRiverFacilities() {
   console.log(`ECHO Exporter: ${byReg.size} covered-parish facilities; ${byAir.size} air, ${byNpdes.size} NPDES, ${byRcra.size} RCRA IDs`);
   return { byAir, byNpdes, byRcra, byReg };
 }
+// Every Louisiana row of the ECHO Exporter facility file (bulk download, not rate-limited like the REST services).
+export async function* echoExporterLA(): AsyncGenerator<Record<string, string>> {
+  const path = await download(ECHO_FILES + "echo_exporter.zip");
+  for await (const o of csvRecords(await zipEntry(path, "ECHO_EXPORTER.csv"))) if (o.FAC_STATE === "LA") yield o;
+}
 const agencyOf = (flag: string) => { const s = (flag || "").trim().toUpperCase(); return s === "B" ? "EPA and State" : s.startsWith("E") ? "EPA" : s.startsWith("S") ? "State" : s.startsWith("L") ? "Local" : s || null; };
 
 export async function collectInspections() {

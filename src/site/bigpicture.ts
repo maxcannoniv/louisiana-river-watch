@@ -324,7 +324,7 @@ export async function home() {
   <section class="panel"><details class="deep"><summary>Four things to know when reading these records</summary>${THINGS_TO_KNOW}</details></section>
   ${panel({ kicker: "Go deeper", title: "Find what you're looking for", body: GO_DEEPER })}${BADGE_JS}`;
   return page({ title: `${SITE}: chemical release, incident and enforcement records ${PLACES}`, shortTitle: `${SITE}: Louisiana parish environmental records`, path: "/", hero, body,
-    description: `Plain-language summaries of chemical release reports, incident reports and enforcement records from EPA and the National Response Center for Louisiana parishes ${PLACES}.` });
+    description: `Plain-language summaries of chemical release reports, incident reports and enforcement records from EPA and the National Response Center for ${COVERED}.` });
 }
 const GO_DEEPER = `<ul class="godeep">
   <li><a href="/parishes">My parish</a><span>What has been reported in each parish this site covers</span></li>
@@ -363,7 +363,7 @@ export async function numbersPage() {
   ${panel({ kicker: `Toxics Release Inventory · ${hi}`, title: "Reported increases in releases to water", sub: `Facility and chemical pairs with the biggest rise in pounds reported released to water from ${hi - 1} to ${hi}, as the facilities reported them to EPA. Changes from year to year can reflect changes in a facility's production, estimation method or reporting, not only in releases. The small chart shows ${lo}–${hi}; a flat gray mark means no form that year.`, body: increaseList(incW, "water", lo) })}
   ${panel({ kicker: `Toxics Release Inventory · ${hi}`, title: "Reported increases in releases to air", sub: `Same method, for reported fugitive and stack air releases. Changes from year to year can reflect changes in a facility's production, estimation method or reporting, not only in releases.`, body: increaseList(incA, "air", lo) + `<div class="cta"><a class="more" href="/facilities">Facility directory</a></div>` })}`;
   return page({ title: "The numbers in detail: Louisiana parish environmental records by year", shortTitle: "The numbers in detail", path: "/numbers", body,
-    description: `Year-by-year measures of reported chemical releases, NRC incident reports, enforcement, inspections and water-permit values for the Louisiana parishes this site covers, ${PLACES}, each with its government source.` });
+    description: `Year-by-year measures of reported chemical releases, NRC incident reports, enforcement, inspections and water-permit values for ${COVERED}, each with its government source.` });
 }
 
 // ---------- companies ----------
@@ -375,7 +375,7 @@ export async function facilities(_u: URL) {
   <p class="note">${list.length} facilities in ${COVERED} that filed EPA Toxics Release Inventory forms in the years loaded on this site, in alphabetical order.</p>
   <table><thead><tr><th>Facility</th><th>Parish</th><th class="n">TRI reporting years</th><th class="n">Forms</th></tr></thead><tbody>
   ${list.map((r: any) => `<tr><td><a href="${esc(facilityPath(r.trifd, r.facility_name))}">${esc(softCase(r.facility_name))}</a><div class="note">${[town(r.city), r.parent_co ? `Parent company listed: ${softCase(r.parent_co)}` : ""].filter(Boolean).map(esc).join("; ")}</div></td><td>${esc(PARISH_LABEL(r.parish).replace(" Parish", ""))}</td><td class="n">${r.first_year === r.last_year ? r.first_year : `${r.first_year}–${r.last_year}`}</td><td class="n">${fmtNum(r.forms)}</td></tr>`).join("")}</tbody></table></section>`;
-  return page({ title: "Facilities: reported chemical release data, Louisiana parishes", shortTitle: "Facilities: chemical release records", path: "/facilities", body, description: `Directory of facilities in Louisiana ${PLACES} that filed EPA Toxics Release Inventory reports, with links to each facility's records.` });
+  return page({ title: "Facilities: reported chemical release data, Louisiana parishes", shortTitle: "Facilities: chemical release records", path: "/facilities", body, description: `Directory of facilities in ${COVERED} that filed EPA Toxics Release Inventory reports, with links to each facility's records.` });
 }
 
 // <title> for a facility page: the name people search for plus the town, which most searches include

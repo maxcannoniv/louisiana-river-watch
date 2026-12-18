@@ -8,7 +8,7 @@ import { inflateRawSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { collectEdms } from "./edms.ts";
 import { backup } from "./backup.ts";
-import { ensurePhase3Schema, collectTriUs, collectRq, collectInspections, collectDmr, weekly, cleanupDownloads } from "./phase3.ts";
+import { ensurePhase3Schema, echoExporterLA, collectTriUs, collectRq, collectInspections, collectDmr, weekly, cleanupDownloads } from "./phase3.ts";
 
 const env = Bun.env;
 const UA = "LouisianaRiverWatch-collector/1.0";
@@ -110,6 +110,8 @@ export async function ensureSchema() {
   CREATE TABLE IF NOT EXISTS echo_facilities (
     registry_id text PRIMARY KEY, name text, street text, city text, parish text, lat double precision, lon double precision, programs text,
     formal_action_count int, total_penalties double precision, tri_ids text, raw jsonb, fetched_at timestamptz DEFAULT now());
+  ALTER TABLE echo_facilities ADD COLUMN IF NOT EXISTS dfr_key text;
+  ALTER TABLE echo_facilities ADD COLUMN IF NOT EXISTS dfr_at timestamptz;
   CREATE TABLE IF NOT EXISTS echo_actions (
     id text PRIMARY KEY, registry_id text, kind text, statute text, lead_agency text, action_type text, action_date date, penalty double precision,
     enf_identifier text, source_id text, raw jsonb, first_seen timestamptz DEFAULT now());
@@ -206,47 +208,62 @@ async function collectTri() {
 }
 
 // ---------- ECHO ----------
+// The facility list comes from EPA's ECHO Exporter bulk file (one download, statewide). The per-parish REST queries this
+// replaced were rate-limited (HTTP 429) for days in a row in Dec 2026. Each facility row keeps the Exporter's own fields in raw.
+// Enforcement details (formal actions and notices) still come from ECHO's per-facility report (DFR), but only for facilities
+// that are new, whose action counts or dates changed in the Exporter, or whose last fetch is older than ECHO_DFR_REFRESH_DAYS
+// (default 30). At most ECHO_DFR_MAX (default 800) are fetched per run, new facilities first; the rest follow on later runs.
+const echoIds = (v: string | undefined) => (v || "").split(/[\s,]+/).filter(Boolean);
 async function collectEcho() {
-  const parishes = env.ECHO_PARISHES ? env.ECHO_PARISHES.split(",") : SCOPE_PARISHES;
-  const echoName = (p: string) => p.replace(/^ST /, "ST. ");
-  const toFetch: string[] = []; let facCount = 0;
-  for (const p of parishes) {
-    const j = await get(`https://echodata.epa.gov/echo/echo_rest_services.get_facilities?output=JSON&p_st=LA&p_act=Y&p_co=${encodeURIComponent(echoName(p))}`, "json");
-    const qid = j?.Results?.QueryID; if (!qid) { console.log(`ECHO ${p}: no query id`); continue; }
-    for (let page = 1; ; page++) {
-      const q = await get(`https://echodata.epa.gov/echo/echo_rest_services.get_qid?output=JSON&qid=${qid}&pageno=${page}&responseset=1000`, "json");
-      const F: any[] = q?.Results?.Facilities || [];
-      const rows = F.map(f => ({ registry_id: f.RegistryID, name: f.FacName, street: f.FacStreet, city: f.FacCity, parish: normParish(f.FacCounty) || p,
-        lat: num(f.FacLat), lon: num(f.FacLong), programs: [f.CAAIDs && "CAA", f.CWAIDs && "CWA", f.RCRAIDs && "RCRA", f.SDWAIDs && "SDWA", f.TRIIDs && "TRI"].filter(Boolean).join("/"),
-        formal_action_count: num(f.FacFormalActionCount), total_penalties: num(f.FacTotalPenalties), tri_ids: f.TRIIDs || null, raw: f }));
-      await upsert("echo_facilities", rows, "registry_id"); facCount += rows.length;
-      for (const f of F) { const informal = Object.entries(f).some(([k, v]) => /Informal/i.test(k) && (num(v) || 0) > 0); if ((num(f.FacFormalActionCount) || 0) > 0 || informal) toFetch.push(f.RegistryID); }
-      if (F.length < 1000) break;
-    }
-    console.log(`ECHO ${p}: facilities so far ${facCount}, with actions queued ${toFetch.length}`);
+  const scope = new Set(env.ECHO_PARISHES ? env.ECHO_PARISHES.split(",") : SCOPE_PARISHES);
+  const rows: any[] = []; const keyOf = new Map<string, string>();
+  for await (const f of echoExporterLA()) {
+    const parish = normParish(f.FAC_COUNTY); if (!parish || !scope.has(parish) || f.FAC_ACTIVE_FLAG !== "Y") continue;
+    const formal = num(f.FAC_FORMAL_ACTION_COUNT) || 0, informal = num(f.FAC_INFORMAL_COUNT) || 0;
+    rows.push({ registry_id: f.REGISTRY_ID, name: f.FAC_NAME, street: f.FAC_STREET || null, city: f.FAC_CITY || null, parish, lat: num(f.FAC_LAT), lon: num(f.FAC_LONG),
+      programs: [f.AIR_FLAG === "Y" && "CAA", f.NPDES_FLAG === "Y" && "CWA", f.RCRA_FLAG === "Y" && "RCRA", f.SDWIS_FLAG === "Y" && "SDWA", f.TRI_FLAG === "Y" && "TRI"].filter(Boolean).join("/"),
+      formal_action_count: formal, total_penalties: num(f.FAC_TOTAL_PENALTIES), tri_ids: echoIds(f.TRI_IDS).join(", ") || null, raw: f, fetched_at: new Date() });
+    if (formal > 0 || informal > 0) keyOf.set(f.REGISTRY_ID, [formal, informal, num(f.FAC_TOTAL_PENALTIES) || 0, f.FAC_DATE_LAST_FORMAL_ACTION, f.FAC_DATE_LAST_INFORMAL_ACTION].join("|"));
   }
-  // Facilities with no actions stored yet (e.g. a newly covered parish) go first, so a run that EPA cuts short still fills them in.
-  const known = new Set((await sql`SELECT DISTINCT registry_id FROM echo_actions`).map((r: any) => r.registry_id));
-  toFetch.sort((a, b) => Number(known.has(a)) - Number(known.has(b)));
+  if (rows.length < 100) throw new Error(`ECHO Exporter: only ${rows.length} active facilities in covered parishes; file format may have changed`);
+  await upsert("echo_facilities", rows, "registry_id");
+  console.log(`ECHO Exporter: ${rows.length} active facilities in covered parishes, ${keyOf.size} with actions`);
+
+  // One-time switch from the old daily refetch: facilities whose actions are already stored start from today's counts,
+  // with staggered fetch dates so the monthly refresh spreads out instead of landing on one day.
+  const state = new Map<string, { key: string | null; at: Date | null }>();
+  for (const r of await sql`SELECT registry_id, dfr_key, dfr_at FROM echo_facilities WHERE registry_id IN (SELECT DISTINCT registry_id FROM echo_actions) OR dfr_at IS NOT NULL`)
+    state.set(r.registry_id, { key: r.dfr_key, at: r.dfr_at });
+  const seed = [...keyOf].filter(([id]) => state.has(id) && !state.get(id)!.at);
+  for (const [id, key] of seed) { const at = new Date(Date.now() - Math.random() * 30 * 86400000);
+    await sql`UPDATE echo_facilities SET dfr_key = ${key}, dfr_at = ${at} WHERE registry_id = ${id}`; state.set(id, { key, at }); }
+  if (seed.length) console.log(`ECHO DFR: ${seed.length} facilities with stored actions seeded from today's Exporter counts`);
+
+  const refreshMs = Number(env.ECHO_DFR_REFRESH_DAYS || 30) * 86400000, max = Number(env.ECHO_DFR_MAX || 800);
+  const isNew: string[] = [], changed: string[] = [], stale: string[] = [];
+  for (const [id, key] of keyOf) { const s = state.get(id);
+    if (!s?.at) isNew.push(id); else if (s.key !== key) changed.push(id); else if (Date.now() - new Date(s.at).getTime() > refreshMs) stale.push(id); }
+  const toFetch = [...isNew, ...changed, ...stale];
   let acts = 0, failed = 0, streak = 0, done = 0;
-  for (const id of toFetch) {
-    // EPA's ECHO API answers 429 when called too often. After a run of failures, stop and leave the rest to the next daily run,
-    // so the other sources (LDEQ documents, inspections) still load today.
-    if (streak >= 15) { console.log(`ECHO DFR: ${streak} failures in a row (rate limit?); stopping after ${done} of ${toFetch.length}, the rest load on the next run`); break; }
+  for (const id of toFetch.slice(0, max)) {
+    // After a run of failures (EPA's 429 rate limit), stop and leave the rest to the next daily run so other sources still load.
+    if (streak >= 10) { console.log(`ECHO DFR: ${streak} failures in a row (rate limit?); stopping after ${done}, the rest load on the next run`); break; }
     done++;
     try {
       await sleep(1000);
       const j = await get(`https://echodata.epa.gov/echo/dfr_rest_services.get_dfr?output=JSON&p_id=${id}`, "json", 3);
-      const R = j?.Results || {}; const rows: any[] = [];
+      const R = j?.Results || {}; const out: any[] = [];
       for (const [kind, list] of [["formal", R.FormalActions?.Action || []], ["notice", R.Notices?.Notice || []]] as const)
-        for (const a of list as any[]) rows.push({ id: hash(id + kind + JSON.stringify(a)), registry_id: id, kind, statute: a.Statute || null, lead_agency: a.LeadAgency || null,
+        for (const a of list as any[]) out.push({ id: hash(id + kind + JSON.stringify(a)), registry_id: id, kind, statute: a.Statute || null, lead_agency: a.LeadAgency || null,
           action_type: a.ActionType || null, action_date: mdy(a.ActionDate || a.NoticeDate), penalty: num(a.PenaltyAmount), enf_identifier: a.EnfIdentifier || a.CaseNumber || null,
           source_id: a.SourceID || null, raw: a });
-      const seen = new Set<string>(); const uniq = rows.filter(r => !seen.has(r.id) && seen.add(r.id));
+      const seen = new Set<string>(); const uniq = out.filter(r => !seen.has(r.id) && seen.add(r.id));
       await upsert("echo_actions", uniq, "id"); acts += uniq.length; streak = 0;
-    } catch (e) { failed++; streak++; console.log(`ECHO DFR ${id} failed: ${e}`); if (String(e).includes("HTTP 429")) await sleep(30000); }
+      await sql`UPDATE echo_facilities SET dfr_key = ${keyOf.get(id)!}, dfr_at = now() WHERE registry_id = ${id}`;
+    } catch (e) { failed++; streak++; console.log(`ECHO DFR ${id} failed: ${e}`); if (String(e).includes("HTTP 429")) await sleep(60000); }
   }
-  return `${facCount} ECHO facilities, ${toFetch.length} with actions, ${done} fetched, ${acts} actions/notices, ${failed} failed`;
+  const left = toFetch.length - (done - failed);
+  return `${rows.length} ECHO facilities, ${keyOf.size} with actions; DFR queue ${isNew.length} new, ${changed.length} changed, ${stale.length} due for refresh; ${done - failed} fetched, ${failed} failed, ${left} left for later runs; ${acts} actions/notices`;
 }
 
 // ---------- NRC ----------

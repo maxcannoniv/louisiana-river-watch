@@ -15,7 +15,7 @@ import { chemicalsIndexPage, chemicalPage, chemicalSlugs, chemLinkMap } from "./
 import { filtersGuidePage, dioxaneFilterPage, FILTERS_PATH, DIOXANE_FILTER_PATH } from "./filters.ts";
 import { glossaryBody } from "./explain.ts";
 import { nearPage } from "./near.ts";
-import { SCOPE_PARISHES, PLACES, listAnd } from "../scope.ts";
+import { SCOPE_PARISHES, PLACES, IN_LA, COVERED, STATEWIDE, listAnd } from "../scope.ts";
 import { esc, PARISH_LABEL, parishSlug, slugParish, fmtNum, fmtMoney, fmtDate, softCase, isoDate } from "./format.ts";
 
 const BASE = (Bun.env.SITE_URL || "https://louisianariverwatch.com").replace(/\/$/, "");
@@ -121,7 +121,7 @@ async function route(req: Request): Promise<Response> {
   if (path === "/records") {
     const { f, rows, total, form } = await feedFor(u);
     const title = f.parish ? `All records: ${PARISH_LABEL(f.parish)}` : "All records";
-    return html(page({ title, path: "/records", description: `Every EPA and National Response Center record on this site for the Louisiana parishes it covers, ${PLACES}, newest first, each linked to its source.`,
+    return html(page({ title, path: "/records", description: `Every EPA and National Response Center record on this site for ${COVERED}, newest first, each linked to its source.`,
       body: `<h1>All records</h1><p class="lead">Every record on the site, newest first. "Above size thresholds" keeps only reported TRI increases of 1,000+ lb to water or 10,000+ lb to air, listed penalties of $10,000 or more, and NRC reports where the caller said 100+ gallons reached water (<a href="/about#size">how this works</a>). Size is not a measure of harm or of anyone's conduct.</p>${notableToggle(f, "/records")}${form}<section class="panel">${feedList(rows)}${pager(f, total, "/records")}</section>` }));
   }
   if (path === "/numbers") return html(await bp.numbersPage());
@@ -139,7 +139,7 @@ async function route(req: Request): Promise<Response> {
   if (path === "/parishes") {
     const list = (await lookups()).list;
     return html(page({ title: "Louisiana parishes: chemical plants and pollution records", shortTitle: "Parishes: chemical plants and pollution records", fullTitle: true, path,
-      description: `Chemical plants, reported chemical releases, incident reports and enforcement listings for each parish this site covers, ${PLACES}, from government records.`,
+      description: `Chemical plants, reported chemical releases, incident reports and enforcement listings for each of ${COVERED}, from government records.`,
       body: `<h1>Parishes: chemical plants and pollution records</h1><p>Pick a parish to see the plants there that file chemical release reports with EPA, what they reported, calls to the National Response Center and enforcement listings. This site covers ${list.length} Louisiana parishes so far.</p><div class="grid">${list.map(p => `<a href="/parishes/${parishSlug(p)}">${esc(PARISH_LABEL(p))}</a>`).join("")}</div>` }));
   }
   let m = /^\/parishes\/([a-z-]+)$/.exec(path);
@@ -170,7 +170,7 @@ async function route(req: Request): Promise<Response> {
     const runs = await db.lastRuns();
     const fresh = runs.filter((r: any) => ["tri", "echo", "nrc"].includes(r.source)).map((r: any) => `<li>${esc(SOURCE_LABEL[r.source])}: last successful load ${esc(fmtDate(r.finished_at))}</li>`).join("");
     return html(page({ title: "About the data", path, description: "Where Louisiana River Watch records come from, how to interpret them, and the corrections policy.", body: `<h1>About the data</h1>
-<p>${SITE} publishes public government records about reported chemical releases, incident reports and enforcement in Louisiana ${esc(PLACES)}. The goal is to make these public records easy to find and read. The site reports what the records say and links to each one. It does not add opinion.</p>
+<p>${SITE} publishes public government records about reported chemical releases, incident reports and enforcement ${esc(IN_LA)}. The goal is to make these public records easy to find and read. The site reports what the records say and links to each one. It does not add opinion.</p>
 <p>Louisiana River Watch organizes and presents information from publicly available government databases. The underlying records are created and maintained by the relevant government agencies and, in some programs, are submitted by regulated facilities or members of the public. Louisiana River Watch is an independent, privately operated resource and is not affiliated with or endorsed by the U.S. Environmental Protection Agency, the U.S. Coast Guard, the Louisiana Department of Environmental Quality, or any other government agency.</p>
 <h2 id="interpret">How to interpret this information</h2>
 <p>Louisiana River Watch republishes, organizes, and summarizes information from public government sources. The information should be read in the context of the source program's definitions, reporting requirements, limitations, and update schedule.</p>
@@ -196,7 +196,7 @@ async function route(req: Request): Promise<Response> {
 <li><strong>ECHO:</strong> a formal enforcement action with a listed penalty of $10,000 or more.</li>
 <li><strong>NRC:</strong> the caller reported that at least 100 gallons (or 3 barrels, or 1,000 pounds) of material reached water.</li></ul>
 <p>These thresholds describe reported size only. They are not a finding about harm, risk, compliance or anyone's conduct.</p>
-<h2>Coverage</h2><p>${SCOPE_PARISHES.length} Louisiana parishes: ${esc(listAnd([...SCOPE_PARISHES].sort().map(p => PARISH_LABEL(p).replace(" Parish", ""))))}. Parishes not listed are not covered yet; they are shaded on the maps.</p><p>Records go back to ${BASELINE_YEAR} (TRI, NRC, inspections, water-permit reports and LDEQ document listings). EPA ECHO enforcement listings cover about the last ${ECHO_YEARS} years, the period ECHO's facility reports include. The site tries to refresh them daily from the sources; the dates below are the last successful load of each source, and data may be older than that date if a source has not updated.</p>
+<h2>Coverage</h2><p>${STATEWIDE ? "All 64 Louisiana parishes." : `${SCOPE_PARISHES.length} Louisiana parishes: ${esc(listAnd([...SCOPE_PARISHES].sort().map(p => PARISH_LABEL(p).replace(" Parish", ""))))}. Parishes not listed are not covered yet; they are shaded on the maps.`}</p><p>Records go back to ${BASELINE_YEAR} (TRI, NRC, inspections, water-permit reports and LDEQ document listings). EPA ECHO enforcement listings cover about the last ${ECHO_YEARS} years, the period ECHO's facility reports include. The site tries to refresh them daily from the sources; the dates below are the last successful load of each source, and data may be older than that date if a source has not updated.</p>
 ${fresh ? `<ul>${fresh}</ul>` : ""}
 <h2 id="disclaimer">Accuracy and limits</h2><ul>
 <li>Information on this site is taken from public government sources and provided as is, without warranty. It may contain errors from the source or from processing here, and sources revise their data. Check the linked source record before relying on any figure.</li>

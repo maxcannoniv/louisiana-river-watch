@@ -13,7 +13,7 @@ export function softCase(s: string | null | undefined): string {
 
 export const PARISH_LABEL = (p: string | null | undefined): string => {
   if (!p) return "Parish not identified";
-  const t = p.toLowerCase().replace(/\b\w/g, c => c.toUpperCase()).replace(/^St /, "St. ").replace(/ The /, " the ");
+  const t = p === "LASALLE" ? "LaSalle" : p.toLowerCase().replace(/\b\w/g, c => c.toUpperCase()).replace(/^St /, "St. ").replace(/ The /, " the ");
   return `${t} Parish`;
 };
 export const parishSlug = (p: string) => p.toLowerCase().replace(/\s+/g, "-");
