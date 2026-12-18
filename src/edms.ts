@@ -7,7 +7,9 @@ import { SCOPE_PARISHES, titleParish } from "./scope.ts";
 import { BASELINE_DATE } from "./baseline.ts";
 
 const BASE = "https://edms.deq.louisiana.gov/edmsv2";
-const EDMS_PARISHES = SCOPE_PARISHES.map(titleParish); // "St. James", as EDMS spells it
+// "St. James", as EDMS spells it. Two parishes have more than one common spelling; ask EDMS for each (AIs are deduplicated by id).
+const SPELLINGS: Record<string, string[]> = { "LASALLE": ["LaSalle", "La Salle"], "DE SOTO": ["De Soto", "DeSoto"] };
+const EDMS_PARISHES = SCOPE_PARISHES.flatMap(p => SPELLINGS[p] ?? [titleParish(p)]);
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 async function post(path: string, body: any, tries = 4): Promise<any> {
