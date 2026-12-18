@@ -8,7 +8,7 @@ import { inflateRawSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { collectEdms } from "./edms.ts";
 import { backup } from "./backup.ts";
-import { ensurePhase3Schema, echoExporterLA, collectTriUs, collectRq, collectInspections, collectDmr, weekly, cleanupDownloads } from "./phase3.ts";
+import { ensurePhase3Schema, echoExporterLA, collectTriUs, collectRq, collectInspections, collectDmr, collectEchoBulkActions, weekly, cleanupDownloads } from "./phase3.ts";
 
 const env = Bun.env;
 const UA = "LouisianaRiverWatch-collector/1.0";
@@ -246,8 +246,10 @@ async function collectEcho() {
   // time budget, ECHO_DFR_MINUTES (default 20), and the rest of the queue waits for the next daily run.
   const deadline = Date.now() + Number(env.ECHO_DFR_MINUTES || 20) * 60000;
   const isNew: string[] = [], changed: string[] = [], stale: string[] = [];
+  // Facilities never fetched from DFR get their actions from EPA's bulk files instead (collectEchoBulkActions, weekly),
+  // so DFR only refreshes facilities it already covers. ECHO_DFR_NEW=1 restores fetching new facilities here too.
   for (const [id, key] of keyOf) { const s = state.get(id);
-    if (!s?.at) isNew.push(id); else if (s.key !== key) changed.push(id); else if (Date.now() - new Date(s.at).getTime() > refreshMs) stale.push(id); }
+    if (!s?.at) { if (env.ECHO_DFR_NEW === "1") isNew.push(id); } else if (s.key !== key) changed.push(id); else if (Date.now() - new Date(s.at).getTime() > refreshMs) stale.push(id); }
   const toFetch = [...isNew, ...changed, ...stale];
   let acts = 0, failed = 0, streak = 0, done = 0;
   for (const id of toFetch.slice(0, max)) {
@@ -347,10 +349,10 @@ if (import.meta.main) {
   await ensureSchema(); await ensurePhase3Schema();
   const sources = (env.SOURCES || "tri,echo,nrc").split(",").map(s => s.trim());
   // Weekly loads (phase3.ts) are added to every run and skip themselves when they ran in the last 6 days.
-  for (const s of (env.WEEKLY_SOURCES ?? "tri_us,rq,inspections,dmr").split(",").map(s => s.trim()).filter(Boolean)) if (!sources.includes(s)) sources.push(s);
+  for (const s of (env.WEEKLY_SOURCES ?? "tri_us,rq,echo_bulk,inspections,dmr").split(",").map(s => s.trim()).filter(Boolean)) if (!sources.includes(s)) sources.push(s);
   const fns: Record<string, () => Promise<string>> = { tri: collectTri, echo: collectEcho, nrc: collectNrc, edms: collectEdms, report,
     tri_us: () => weekly("tri_us", collectTriUs), rq: () => weekly("rq", collectRq),
-    inspections: () => weekly("inspections", collectInspections, true), dmr: () => weekly("dmr", collectDmr, true) };
+    echo_bulk: () => weekly("echo_bulk", collectEchoBulkActions, true), inspections: () => weekly("inspections", collectInspections, true), dmr: () => weekly("dmr", collectDmr, true) };
   let failures = 0;
   for (const s of sources) {
     const [{ id }] = await sql`INSERT INTO collector_runs(source, status) VALUES (${s}, 'running') RETURNING id`;
