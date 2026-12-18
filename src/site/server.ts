@@ -16,7 +16,7 @@ import { filtersGuidePage, dioxaneFilterPage, FILTERS_PATH, DIOXANE_FILTER_PATH 
 import { glossaryBody } from "./explain.ts";
 import { nearPage } from "./near.ts";
 import { SCOPE_PARISHES, PLACES, IN_LA, COVERED, STATEWIDE, listAnd } from "../scope.ts";
-import { esc, PARISH_LABEL, parishSlug, slugParish, fmtNum, fmtMoney, fmtDate, softCase, isoDate } from "./format.ts";
+import { esc, PARISH_LABEL, parishSlug, slugParish, fmtNum, fmtMoney, fmtDate, softCase, isoDate, sitePath } from "./format.ts";
 
 const BASE = (Bun.env.SITE_URL || "https://louisianariverwatch.com").replace(/\/$/, "");
 // ---------- the data file ----------
@@ -118,7 +118,7 @@ async function route(req: Request): Promise<Response> {
       const files = ["/sitemap-pages.xml", ...kinds.flatMap(k => Array.from({ length: Math.ceil(byKind(k).length / SITEMAP_CHUNK) }, (_, i) => `/sitemap-${k}-${i + 1}.xml`))];
       return xml(`<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${files.map(f => `<sitemap><loc>${esc(BASE + f)}</loc></sitemap>`).join("")}</sitemapindex>`);
     }
-    if (path === "/sitemap-pages.xml") return urlset(["/", ...TOPIC_PATHS, REPORTS_PATH, "/records", "/numbers", "/facilities", "/parishes", "/chemicals", FILTERS_PATH, DIOXANE_FILTER_PATH, "/glossary", "/near", "/about", "/contact", ...(await chemicalSlugs()), ...(await db.facilityIdsForSitemap()).map((r: any) => bp.facilityPath(r.trifd, r.n)), ...(await db.scopeParishes()).map(p => `/parishes/${parishSlug(p)}`)]);
+    if (path === "/sitemap-pages.xml") return urlset(["/", ...TOPIC_PATHS, REPORTS_PATH, "/records", "/numbers", "/facilities", "/parishes", "/chemicals", FILTERS_PATH, DIOXANE_FILTER_PATH, "/glossary", "/near", "/about", "/contact", ...(await chemicalSlugs()), ...(await db.facilityIdsForSitemap()).map((r: any) => bp.facilityPath(r.trifd, r.n)), ...(await db.scopeParishes()).map(p => `/parishes/${parishSlug(p)}`), ...(await db.siteIdsForSitemap()).map((r: any) => sitePath(r.registry_id, r.name))]);
     const [, k, n] = path.match(/^\/sitemap-(tri|echo|nrc)-(\d+)\.xml$/) || [];
     const chunk = k ? byKind(k).slice((+n - 1) * SITEMAP_CHUNK, +n * SITEMAP_CHUNK) : [];
     if (!chunk.length) return new Response("Not found", { status: 404, headers: { "content-type": "text/plain" } });
@@ -148,6 +148,8 @@ async function route(req: Request): Promise<Response> {
   const cm = /^\/chemicals\/([a-z0-9-]+)$/.exec(path);
   if (cm) { const h = await chemicalPage(cm[1]); return h ? html(h) : notFound(); }
   if (path === "/glossary") return html(page({ title: "Glossary: terms in TRI, ECHO and NRC records", path, body: glossaryBody(), description: "Plain-language definitions of the terms used in EPA Toxics Release Inventory, EPA ECHO enforcement and National Response Center records, with agency sources." }));
+  const sm = /^\/sites\/([0-9A-Za-z]+)(?:-[a-z0-9-]*)?$/.exec(path);
+  if (sm) { const r = await bp.sitePage(sm[1], path, await loaded()); if (!r) return notFound(); return r.redirect ? Response.redirect(BASE + r.redirect, 301) : html(r.html!); }
   let fm = /^\/facilities\/([0-9A-Z]+)(?:-[a-z0-9-]*)?$/.exec(path);
   if (fm) { const r = await bp.facilityPage(fm[1], path, await loaded()); if (!r) return notFound(); return r.redirect ? Response.redirect(BASE + r.redirect, 301) : html(r.html!); }
 

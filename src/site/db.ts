@@ -373,3 +373,21 @@ export const facilityMeasures = c("facmeasures", (trifd: string, frs: string | n
     FROM dmr_permit_year y JOIN dmr_permits p USING (npdes_id) WHERE p.registry_id = $1 AND y.year >= 2022 GROUP BY 1 ORDER BY 1`, [frs]) : [];
   return { tri, echo, insp, dmr, hasDmr: frs ? q(`SELECT 1 FROM dmr_permits WHERE registry_id = $1 LIMIT 1`, [frs]).length > 0 : false };
 });
+
+// ---------- ECHO sites without a TRI facility page ----------
+// Places EPA ECHO lists with enforcement actions that file no TRI reports (drinking water systems, small plants,
+// shops). Searches for these places by name land on single records; each gets one page that gathers them.
+const NO_TRI = `NOT EXISTS (SELECT 1 FROM tri_releases t WHERE t.frs_id = f.registry_id)`;
+const HAS_ACTION = `EXISTS (SELECT 1 FROM echo_actions a WHERE a.registry_id = f.registry_id)`;
+export const siteIdsForSitemap = c("siteids", () => q(`SELECT f.registry_id, f.name FROM echo_facilities f
+    WHERE f.parish IN ${SCOPE} AND ${HAS_ACTION} AND ${NO_TRI} ORDER BY f.registry_id`));
+export const parishSites = c("psites", (parish: string) => q(`SELECT f.registry_id, f.name, f.city, f.programs, count(a.id) n
+    FROM echo_facilities f JOIN echo_actions a ON a.registry_id = f.registry_id WHERE f.parish = $1 AND ${NO_TRI} GROUP BY f.registry_id`, [parish]).sort(alpha("name")));
+export const site = c("site", (id: string) => {
+  const [f] = q(`SELECT registry_id, name, street, city, parish, lat, lon, programs FROM echo_facilities WHERE registry_id = $1`, [id]);
+  if (!f) return null;
+  const tri = q(`SELECT trifd, max(facility_name) n FROM tri_releases WHERE frs_id = $1 GROUP BY trifd ORDER BY max(year) DESC LIMIT 1`, [id]);
+  const actions = q(`SELECT id, kind, statute, lead_agency, action_type, action_date, penalty, enf_identifier FROM echo_actions WHERE registry_id = $1
+    ORDER BY action_date DESC NULLS LAST`, [id]);
+  return { f, tri: tri[0] || null, actions };
+});

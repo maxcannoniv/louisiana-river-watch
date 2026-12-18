@@ -4,12 +4,17 @@ export const esc = (v: unknown): string =>
   v === null || v === undefined ? "" : String(v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 
 // Names in the source files are often ALL CAPS. Soften the case for reading, keep acronyms.
-const KEEP = new Set(["LLC", "LP", "LLP", "USA", "US", "LA", "II", "III", "IV", "DBA", "NOLA", "BP", "ExxonMobil", "NRC", "EPA", "LDEQ", "WWTP", "WTP", "STP", "POTW", "LNG", "PVC", "MTBE", "HCL", "TX", "MS", "NA", "UOP", "CF", "BASF", "IMTT", "CITGO", "LSU", "UNO", "PCS", "SDWA", "CAA", "CWA", "RCRA"]);
+const KEEP = new Set(["MHP", "RV", "WWTF", "LLC", "LP", "LLP", "USA", "US", "LA", "II", "III", "IV", "DBA", "NOLA", "BP", "ExxonMobil", "NRC", "EPA", "LDEQ", "WWTP", "WTP", "STP", "POTW", "LNG", "PVC", "MTBE", "HCL", "TX", "MS", "NA", "UOP", "CF", "BASF", "IMTT", "CITGO", "LSU", "UNO", "PCS", "SDWA", "CAA", "CWA", "RCRA"]);
+// Company names with their own capitals, as the companies write them (looked up by the all-caps word).
+const BRAND: Record<string, string> = { EXXONMOBIL: "ExxonMobil", TOTALENERGIES: "TotalEnergies", CITGO: "CITGO", BASF: "BASF", OXYCHEM: "OxyChem", LYONDELLBASELL: "LyondellBasell",
+  CHEVRONPHILLIPS: "ChevronPhillips", AIRGAS: "Airgas", NUTRIEN: "Nutrien", SHINTECH: "Shintech", MCDERMOTT: "McDermott", MCKESSON: "McKesson" };
 export function softCase(s: string | null | undefined): string {
   if (!s) return "";
   if (/[a-z]/.test(s)) return s; // already mixed case: leave as the record has it
-  return s.replace(/[A-Z][A-Z']*/g, w => (KEEP.has(w) ? w : w[0] + w.slice(1).toLowerCase()));
+  return s.replace(/[A-Z][A-Z']*/g, w => BRAND[w] ?? (KEEP.has(w) ? w : w[0] + w.slice(1).toLowerCase()));
 }
+// A name without its legal suffix (LLC, Inc, Corp...), for short titles. Spelling otherwise as the record has it.
+export const bareName = (name: string) => name.replace(/,?\s+(LLC|L\.?L\.?C\.?|Inc\.?|Corp\.?|Co\.?|LP|L\.?P\.?|Corporation|Company)(?=\s|$|\s*-)/g, "").replace(/\s{2,}/g, " ").trim();
 
 export const PARISH_LABEL = (p: string | null | undefined): string => {
   if (!p) return "Parish not identified";
@@ -21,6 +26,9 @@ export const slugParish = (s: string) => s.toUpperCase().replace(/-/g, " ");
 export const slugify = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80);
 // Facility page URL. The slug uses the facility's TRI name (max over its forms) so every link to it is the same.
 export const facilityPath = (trifd: string, name: string) => `/facilities/${trifd}-${slugify(softCase(name))}`;
+// Page for a place EPA ECHO lists with enforcement actions but that files no TRI reports (water systems, small plants,
+// shops), keyed by its ECHO / FRS registry ID.
+export const sitePath = (registryId: string, name: string) => `/sites/${registryId}-${slugify(softCase(name))}`;
 // Town name for reading and search: "SAINT JAMES" -> "St. James" (as people write it), "LA PLACE" -> "LaPlace".
 export function town(c: string | null | undefined): string {
   const t = softCase(c).trim();
