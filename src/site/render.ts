@@ -7,7 +7,7 @@ import { CONTACT_CSS } from "./contact.ts";
 import { whatIs, LABEL_TERM, term, EXPLAIN_CSS } from "./explain.ts";
 import { MAP_CSS } from "./map.ts";
 import { PAGE_SIZE } from "./db.ts";
-import { PLACES } from "../scope.ts";
+import { PLACES, IN_LA, STATEWIDE } from "../scope.ts";
 
 export const SITE = "Louisiana River Watch";
 export const BASE = (Bun.env.SITE_URL || "https://louisianariverwatch.com").replace(/\/$/, "");
@@ -204,7 +204,7 @@ ${[...(o.path === "/" ? [SITE_LD] : []), ...(Array.isArray(o.jsonld) ? o.jsonld 
 <nav aria-label="Main">${NAV.map(([h, l]) => `<a href="${h}" class="${h === "/contact" ? "navcta" : ""}${on(h) ? " on" : ""}"${on(h) ? ' aria-current="page"' : ""}>${l}</a>`).join("")}</nav></div></header>
 ${o.hero ? `<section class="hero"><div class="wrap">${o.hero}</div></section>` : ""}
 <main><div class="wrap">${wrapTables(/class="(panel|grid|tiles)/.test(o.body) ? o.body : `<article class="panel">${o.body}</article>`)}${o.path === "/contact" ? "" : `<p class="report">See an error or have a question about this page? <a href="/contact?page=${encodeURIComponent(o.path)}">Contact us</a>, or email <a href="mailto:contact@louisianariverwatch.com">contact@louisianariverwatch.com</a>.</p>`}</div></main>
-<footer><div class="wrap cols"><div><b>${SITE}</b>Public government records on reported chemical releases, incident reports and enforcement in Louisiana ${PLACES}, shown as the sources list them. Every record links to its source. TRI figures are submitted by the facilities and compiled by EPA; NRC entries are initial reports and are not verified; an ECHO listing is an agency action, not a court finding. Information is provided as is and may contain errors; check the linked source before relying on it. Appearing on this site does not mean any company or person did anything wrong.<p class="indep">Louisiana River Watch is an independent informational project. It is not a government agency and is not affiliated with, sponsored by, or endorsed by the U.S. EPA, the U.S. Coast Guard, the Louisiana Department of Environmental Quality, or any other government entity.</p></div>
+<footer><div class="wrap cols"><div><b>${SITE}</b>Public government records on reported chemical releases, incident reports and enforcement ${IN_LA}, shown as the sources list them. Every record links to its source. TRI figures are submitted by the facilities and compiled by EPA; NRC entries are initial reports and are not verified; an ECHO listing is an agency action, not a court finding. Information is provided as is and may contain errors; check the linked source before relying on it. Appearing on this site does not mean any company or person did anything wrong.<p class="indep">Louisiana River Watch is an independent informational project. It is not a government agency and is not affiliated with, sponsored by, or endorsed by the U.S. EPA, the U.S. Coast Guard, the Louisiana Department of Environmental Quality, or any other government entity.</p></div>
 <div><b>Sources</b>EPA Toxics Release Inventory · EPA ECHO · National Response Center<br><a href="/about">How this site works</a><br><a href="/numbers">The numbers in detail</a><br><a href="/glossary">Glossary</a><br><a href="/filters">Water and air filters</a><br><a href="/contact">Report an error</a></div></div></footer>${CHART_JS}${BEACON}
 </body></html>`;
 }
@@ -317,10 +317,10 @@ export function fitsTable(r: any, f: any) {
   <table><thead><tr><th>Area</th><th class="n">Facilities reporting</th><th class="n">Air (lb)</th><th class="n">Water (lb)</th><th class="n">Total on-site (lb)</th><th class="n">This form's share of total on-site</th></tr></thead><tbody>
   ${row("This form", 1, air, r.water, tot)}
   ${r.parish ? row(esc(PARISH_LABEL(r.parish)), f.p_fac, f.p_air, f.p_water, f.p_tot) : ""}
-  ${row(`${esc(f.area_name || "Parishes covered")} (${f.area_n})`, f.r_fac, f.r_air, f.r_water, f.r_tot)}
+  ${STATEWIDE ? "" : row(`${esc(f.area_name || "Parishes covered")} (${f.area_n})`, f.r_fac, f.r_air, f.r_water, f.r_tot)}
   ${row("Louisiana", f.s_fac, f.s_air, f.s_water, f.s_tot)}
   ${f.u_fac ? row("United States", f.u_fac, f.u_air, f.u_water, f.u_tot) : ""}</tbody></table>
-  <p class="note">Method: sum of every ${r.year} TRI form for ${esc(r.chemical)} reported in pounds, from EPA's TRI Basic Data Files for Louisiana${f.u_fac ? " and the national file" : ""}, computed by Louisiana River Watch. Share = this form's total on-site release divided by the area's. <a href="/chemicals/${slugify(r.chemical)}">All ${esc(r.chemical)} reports in the parishes this site covers</a>.</p>`;
+  <p class="note">Method: sum of every ${r.year} TRI form for ${esc(r.chemical)} reported in pounds, from EPA's TRI Basic Data Files for Louisiana${f.u_fac ? " and the national file" : ""}, computed by Louisiana River Watch. Share = this form's total on-site release divided by the area's. <a href="/chemicals/${slugify(r.chemical)}">All ${esc(r.chemical)} reports in ${STATEWIDE ? "Louisiana" : "the parishes this site covers"}</a>.</p>`;
 }
 
 export function triPage(d: any, path: string) {

@@ -20,7 +20,7 @@ export async function chemicalsIndexPage() {
   <table><thead><tr><th>Chemical</th><th class="n">Facilities reporting (all years)</th><th class="n">Air and water, ${hi} (lb)</th><th>Years reported</th><th>TRI flags</th></tr></thead><tbody>
   ${rows.map((r: any) => `<tr><td><a href="${chemicalPath(r.chemical)}">${esc(r.chemical)}</a></td><td class="n">${fmtNum(r.facilities, 0)}</td><td class="n">${r.aw_latest === null ? "–" : fmtNum(r.aw_latest, 0)}</td><td>${r.first_year === r.last_year ? r.first_year : `${r.first_year}–${r.last_year}`}</td><td class="note">${flagsOf(r)}</td></tr>`).join("")}</tbody></table>
   <p class="note">${rows.length} chemicals. Pounds are the facilities' own reported figures, compiled by EPA. A dash means no form in pounds for ${hi}. Flags are fields in EPA's TRI data that describe the chemical's classification, not the effect of any release.</p>`;
-  return page({ title: "Chemicals reported in the Louisiana parishes this site covers (EPA TRI)", path: "/chemicals", body, description: `Every chemical facilities in the Louisiana parishes this site covers, ${PLACES}, reported to the EPA Toxics Release Inventory, with yearly pounds and the facilities that reported each one.` });
+  return page({ title: `Chemicals reported in ${COVERED} (EPA TRI)`, path: "/chemicals", body, description: `Every chemical facilities in ${COVERED} reported to the EPA Toxics Release Inventory, with yearly pounds and the facilities that reported each one.` });
 }
 
 export async function chemicalPage(slug: string): Promise<string | null> {
@@ -47,7 +47,7 @@ export async function chemicalPage(slug: string): Promise<string | null> {
   ${rqBlock(d.rq as any[], name)}
   <h2>About this chemical</h2><p>For what ${esc(name)} is, how it is used, and what health agencies say about it, see the U.S. Agency for Toxic Substances and Disease Registry's <a href="https://wwwn.cdc.gov/TSP/ToxFAQs/ToxFAQsLanding.aspx" rel="nofollow">ToxFAQs</a> and EPA's <a href="https://iris.epa.gov/AtoZ/" rel="nofollow">IRIS assessments</a>, where one exists. Pounds released, by themselves, do not show the concentration of a chemical in air or water, or anyone's exposure.</p>`;
   return page({ title: `${name}: releases reported in Louisiana parishes (EPA TRI)`, shortTitle: clip(name, 30) + ": releases in Louisiana parishes", path: chemicalPath(name), body,
-    description: `Pounds of ${name} that facilities in the Louisiana parishes this site covers reported releasing to air, water and land each year, from the EPA Toxics Release Inventory, with the facilities that reported it.${hasFilterRow(name, d.info.cas) ? " Also: the federal drinking water limit and filter certifications." : ""}` });
+    description: `Pounds of ${name} that facilities in ${COVERED} reported releasing to air, water and land each year, from the EPA Toxics Release Inventory, with the facilities that reported it.${hasFilterRow(name, d.info.cas) ? " Also: the federal drinking water limit and filter certifications." : ""}` });
 }
 // EPA's List of Lists entries for the chemical's CAS number. Shown as listed; never compared with the yearly TRI totals.
 function rqBlock(rq: any[], name: string) {

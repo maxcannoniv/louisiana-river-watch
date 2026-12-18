@@ -7,7 +7,9 @@ import { SCOPE_PARISHES, titleParish } from "./scope.ts";
 import { BASELINE_DATE } from "./baseline.ts";
 
 const BASE = "https://edms.deq.louisiana.gov/edmsv2";
-const EDMS_PARISHES = SCOPE_PARISHES.map(titleParish); // "St. James", as EDMS spells it
+// "St. James", as EDMS spells it. Two parishes have more than one common spelling; ask EDMS for each (AIs are deduplicated by id).
+const SPELLINGS: Record<string, string[]> = { "LASALLE": ["LaSalle", "La Salle"], "DE SOTO": ["De Soto", "DeSoto"] };
+const EDMS_PARISHES = SCOPE_PARISHES.flatMap(p => SPELLINGS[p] ?? [titleParish(p)]);
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 async function post(path: string, body: any, tries = 4): Promise<any> {
@@ -36,7 +38,7 @@ export async function ensureEdmsSchema() {
   CREATE OR REPLACE VIEW edms_echo_links AS
     SELECT DISTINCT a.ai, f.registry_id, 'permit id' AS match_on, id AS matched_value
     FROM edms_ais a, unnest(a.alternate_ids) id
-    JOIN echo_facilities f ON id = ANY (regexp_split_to_array(coalesce(f.raw->>'CWAIDs','') || ' ' || coalesce(f.raw->>'RCRAIDs','') || ' ' || coalesce(f.raw->>'CAAIDs',''), '[ ,]+'))
+    JOIN echo_facilities f ON id = ANY (regexp_split_to_array(coalesce(f.raw->>'CWAIDs', f.raw->>'NPDES_IDS', '') || ' ' || coalesce(f.raw->>'RCRAIDs', f.raw->>'RCRA_IDS', '') || ' ' || coalesce(f.raw->>'CAAIDs', f.raw->>'AIR_IDS', ''), '[[:space:],]+'))
     WHERE id <> '';
   `);
 }
