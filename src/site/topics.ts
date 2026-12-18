@@ -76,7 +76,7 @@ const prevWithForm = (y: number) => [...UC_TRI].reverse().find(t => t.year < y &
 function tile(s: (typeof SERIES)[number]): string {
   const a = UC_TRI.at(-1)!, b = prevWithForm(a.year)!;
   return `<div class="tile"><div class="tl">${esc(s.label)}</div><div class="big">${fmtNum(s.v(a))} lb</div>
-    <div class="yr">in ${a.year} · ${b.year}: ${fmtNum(s.v(b))} lb</div>${tileSvg(s, SHARED_MAX)}<div class="pl">${esc(s.plain)}</div></div>`;
+    <div class="yr">in ${a.year}; ${b.year}: ${fmtNum(s.v(b))} lb</div>${tileSvg(s, SHARED_MAX)}<div class="pl">${esc(s.plain)}</div></div>`;
 }
 const SRC_LINE = (where: string) => `EPA Toxics Release Inventory, the company's 1,4-dioxane forms for ${FIRST}–${LAST} (${where}), read from EPA Envirofacts. Air plus water totals added by Louisiana River Watch.`;
 function chart(): string {
@@ -90,15 +90,15 @@ function chart(): string {
 export function newsCard(badge: string): string {
   const a = UC_TRI.at(-1)!, b = prevWithForm(a.year)!;
   const gap = UC_TRI.filter(t => t.year > b.year && t.year < a.year && !t.doc).map(t => t.year);
-  return `<section class="panel feature news" id="in-the-news"><div class="kicker">In the news</div>
-  <h2><a href="${DOW_PATH}">Union Carbide (Dow) plant in Hahnville: 1,4-dioxane releases</a></h2>
+  return `<section class="panel feature news" id="in-the-news"><h2>In the news</h2>
+  <h3 class="story"><a href="${DOW_PATH}">Union Carbide (Dow) plant in Hahnville: 1,4-dioxane releases</a></h3>
   <div class="ft"><div><p class="stat"><b>${fmtNum(total(a))} lb</b> reported for ${a.year}, up from <b>${fmtNum(total(b))} lb</b> in ${b.year}${gap.length ? ` (no ${gap.join(", ")} form)` : ""}. Air and water combined.</p>
   <div class="nb">${badge}</div>
-  <div class="cta"><a class="more" href="${DOW_PATH}">Read the records →</a></div></div>
+  <div class="cta"><a class="more" href="${DOW_PATH}">Read the records</a></div></div>
   <figure class="dowfig"><figcaption class="note">1,4-dioxane, pounds per year, ${FIRST}–${LAST}</figcaption>${tileSvg(SERIES[0], SHARED_MAX, true)}
   <p class="src">Source: EPA Toxics Release Inventory forms, read from EPA Envirofacts.${NOFORM.length ? ` A dash means no form that year.` : ""}</p></figure></div></section>`;
 }
-export const FEATURE_CSS = `.feature .ft{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:20px 40px;align-items:start}.feature h2 a{color:inherit;text-decoration:none}.news .stat{font-size:1.1rem;margin:0 0 10px}.news .stat b{font-weight:600}.feature h2 a:hover{text-decoration:underline}
+export const FEATURE_CSS = `.feature .ft{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:20px 40px;align-items:start}.news h3.story{font-size:1.45rem;font-style:normal;line-height:1.25;margin:0 0 14px}.news h3.story a{color:inherit;text-decoration:none}.news h3.story a:hover{text-decoration:underline}.feature h2 a{color:inherit;text-decoration:none}.news .stat{font-size:1.1rem;margin:0 0 10px}.news .stat b{font-weight:600}.feature h2 a:hover{text-decoration:underline}
 .dowfig{margin:0}.dowfig .src{font:12px/1.5 var(--sans);color:var(--muted);margin:8px 0 0}svg.tb.tbig{max-width:460px}.tbig .v,.tbig .y{font-size:12px}
 .tb .hit:hover .b,.tb .hit:focus .b{fill:var(--ink)}.tb .hit:focus{outline:none}
 @media (max-width:860px){.feature .ft{grid-template-columns:minmax(0,1fr)}}`;
@@ -135,7 +135,7 @@ export function dowPage(actions: any[], rec?: { r: any; fits: any } | null): str
     author: { "@type": "Organization", name: SITE, url: BASE }, publisher: { "@type": "Organization", name: SITE, url: BASE },
     about: [{ "@type": "Place", name: "Hahnville, Louisiana" }, { "@type": "Thing", name: "1,4-Dioxane" }, { "@type": "Organization", name: "Union Carbide Corporation" }] };
   const body = `<style>${TOPIC_CSS}${FEATURE_CSS}</style>
-  <p class="note">Records page · Updated ${fmtDate(UPDATED)}</p>
+  <p class="note">Records page, updated ${fmtDate(UPDATED)}</p>
   <h1>Union Carbide (Dow) plant in Hahnville: 1,4-dioxane releases in the government records</h1>
   <p class="lede">Union Carbide Corporation, whose parent company is listed as Dow Inc., reported to the EPA that its St. Charles Operations plant in Hahnville, Louisiana released <strong>${fmtNum(tot24)} pounds of 1,4-dioxane in 2024</strong>: ${fmtNum(air(t24))} pounds to air and ${fmtNum(t24.water)} pounds to water. The plant reported ${fmtNum(tot22)} pounds for 2022. These are the company's own reported figures, filed with the EPA Toxics Release Inventory and compiled by EPA. The 2024 total is the largest this facility has reported for 1,4-dioxane since 1993.</p>
   ${chart()}
