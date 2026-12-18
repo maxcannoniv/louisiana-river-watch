@@ -11,7 +11,7 @@ import { BASELINE_YEAR, BASELINE_DATE } from "./baseline.ts";
 
 const env = Bun.env;
 const UA = "LouisianaRiverWatch-collector/1.0";
-const ECHO_FILES = "https://echo.epa.gov/files/echodownloads/";
+const ECHO_FILES = env.ECHO_FILES_URL || "https://echo.epa.gov/files/echodownloads/"; // override only for local tests
 const LOL_PAGE = "https://www.epa.gov/epcra/consolidated-list-lists";
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 const num = (v: any) => { if (v === null || v === undefined || v === "") return null; const n = parseFloat(String(v).replace(/[$,]/g, "")); return Number.isFinite(n) ? n : null; };
@@ -218,6 +218,45 @@ export async function collectInspections() {
     batch.push(row(f, "RCRA", `${o.ID_NUMBER}:${o.EVALUATION_IDENTIFIER}:${o.EVALUATION_TYPE}:${d}`, o.ID_NUMBER, o.EVALUATION_DESC, agencyOf(o.EVALUATION_AGENCY), d, null)); }
   counts.RCRA = batch.length; await put(batch);
   return `${n} inspections since ${from} (CAA ${counts.CAA}, CWA ${counts.CWA}, RCRA ${counts.RCRA})`;
+}
+
+// ---------- ECHO enforcement actions from EPA's bulk files ----------
+// ECHO's per-facility report service (DFR, collector.ts) is throttled to roughly one request a minute, too slow for the
+// ~2,500 facilities added when coverage went statewide. The same enforcement records are in EPA's bulk downloads, already
+// fetched for inspections: Clean Air Act (ICIS-Air) and Clean Water Act (NPDES) formal and informal actions, and RCRA
+// enforcements. They load here for every facility whose actions were never fetched from DFR (echo_facilities.dfr_at IS NULL),
+// so a facility's actions come from one source only and existing record pages keep their IDs. Since BASELINE_DATE.
+export async function collectEchoBulkActions() {
+  const from = since(); const { byAir, byNpdes, byRcra } = await riverFacilities();
+  const bulk = new Set((await sql`SELECT registry_id FROM echo_facilities WHERE dfr_at IS NULL`).map((r: any) => r.registry_id));
+  let n = 0; const counts: Record<string, number> = {}; let batch: any[] = [];
+  const add = (f: Fac | undefined, file: string, id: string, kind: "formal" | "notice", statute: string, agency: string | null, type: string, date: string | null, penalty: number | null, enfId: string, src: string, o: any) => {
+    if (!f || !bulk.has(f.registry_id) || !date || date < from) return;
+    batch.push({ id: `bulk:${statute}:${kind}:${id}`, registry_id: f.registry_id, kind, statute, lead_agency: agency, action_type: type || null, action_date: date,
+      penalty, enf_identifier: enfId || null, source_id: src || null, raw: { source_file: file, ...o } }); };
+  const flush = async (label: string) => { const seen = new Set<string>(); const u = batch.filter(r => !seen.has(r.id) && seen.add(r.id));
+    await upsert("echo_actions", u, "id"); counts[label] = u.length; n += u.length; batch = []; };
+  const files: [string, string][] = [["ICIS-AIR_downloads.zip", "ICIS-AIR_FORMAL_ACTIONS.csv"], ["ICIS-AIR_downloads.zip", "ICIS-AIR_INFORMAL_ACTIONS.csv"],
+    ["npdes_downloads.zip", "NPDES_FORMAL_ENFORCEMENT_ACTIONS.csv"], ["npdes_downloads.zip", "NPDES_INFORMAL_ENFORCEMENT_ACTIONS.csv"], ["rcra_downloads.zip", "RCRA_ENFORCEMENTS.csv"]];
+  const missing: string[] = [];
+  for (const [zip, file] of files) {
+    let rows: AsyncGenerator<Record<string, string>>;
+    try { rows = csvRecords(await zipEntry(await download(ECHO_FILES + zip), file)); } catch (e) { console.log(`ECHO bulk actions: ${file}: ${e}`); missing.push(file); continue; }
+    if (file.startsWith("ICIS-AIR")) { const formal = file.includes("_FORMAL");
+      for await (const o of rows) add(byAir.get(o.PGM_SYS_ID), file, o.ACTIVITY_ID, formal ? "formal" : "notice", "CAA", agencyOf(o.STATE_EPA_FLAG), o.ENF_TYPE_DESC || o.ACTIVITY_TYPE_DESC,
+        anyDate(formal ? o.SETTLEMENT_ENTERED_DATE : o.ACHIEVED_DATE), formal ? num(o.PENALTY_AMOUNT) : null, o.ENF_IDENTIFIER, o.PGM_SYS_ID, o); }
+    else if (file.startsWith("NPDES")) { const formal = file.includes("_FORMAL");
+      for await (const o of rows) add(byNpdes.get(o.NPDES_ID), file, o.ACTIVITY_ID, formal ? "formal" : "notice", "CWA", agencyOf(o.AGENCY), o.ENF_TYPE_DESC || o.ACTIVITY_TYPE_DESC,
+        anyDate(formal ? o.SETTLEMENT_ENTERED_DATE : o.ACHIEVED_DATE), formal ? (num(o.FED_PENALTY_ASSESSED_AMT) || 0) + (num(o.STATE_LOCAL_PENALTY_AMT) || 0) : null, o.ENF_IDENTIFIER, o.NPDES_ID, o); }
+    else for await (const o of rows) { // RCRAInfo enforcement types: 1xx are informal (warning letters, notices of violation), 2xx and up formal
+      const d = anyDate(o.ENFORCEMENT_ACTION_DATE), formal = !/^1/.test(o.ENFORCEMENT_TYPE || "");
+      add(byRcra.get(o.ID_NUMBER), file, `${o.ID_NUMBER}:${o.ENFORCEMENT_IDENTIFIER}:${o.ENFORCEMENT_TYPE}:${d}`, formal ? "formal" : "notice", "RCRA", agencyOf(o.ENFORCEMENT_AGENCY),
+        o.ENFORCEMENT_DESC, d, formal ? num(o.FMP_AMOUNT) ?? num(o.PMP_AMOUNT) : null, o.ENFORCEMENT_IDENTIFIER, o.ID_NUMBER, o); }
+    await flush(file.replace(".csv", ""));
+  }
+  if (missing.length) throw new Error(`ECHO bulk actions: could not read ${missing.join(", ")}; ${n} rows loaded from the other files`);
+  if (!n && bulk.size > 1000) throw new Error(`ECHO bulk actions: 0 rows for ${bulk.size} facilities; file columns may have changed`);
+  return `${n} enforcement actions/notices since ${from} for ${bulk.size} facilities without DFR history (${Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(", ")})`;
 }
 
 // ---------- DMR values above permit limits ----------
