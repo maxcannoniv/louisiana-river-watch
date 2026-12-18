@@ -216,15 +216,17 @@ async function collectTri() {
 const echoIds = (v: string | undefined) => (v || "").split(/[\s,]+/).filter(Boolean);
 async function collectEcho() {
   const scope = new Set(env.ECHO_PARISHES ? env.ECHO_PARISHES.split(",") : SCOPE_PARISHES);
-  const rows: any[] = []; const keyOf = new Map<string, string>();
+  const byId = new Map<string, any>(); const keyOf = new Map<string, string>();
   for await (const f of echoExporterLA()) {
     const parish = normParish(f.FAC_COUNTY); if (!parish || !scope.has(parish) || f.FAC_ACTIVE_FLAG !== "Y") continue;
     const formal = num(f.FAC_FORMAL_ACTION_COUNT) || 0, informal = num(f.FAC_INFORMAL_COUNT) || 0;
-    rows.push({ registry_id: f.REGISTRY_ID, name: f.FAC_NAME, street: f.FAC_STREET || null, city: f.FAC_CITY || null, parish, lat: num(f.FAC_LAT), lon: num(f.FAC_LONG),
+    // The Exporter can list one registry ID on more than one row; keep one (the last) so the upsert sees each ID once.
+    byId.set(f.REGISTRY_ID, { registry_id: f.REGISTRY_ID, name: f.FAC_NAME, street: f.FAC_STREET || null, city: f.FAC_CITY || null, parish, lat: num(f.FAC_LAT), lon: num(f.FAC_LONG),
       programs: [f.AIR_FLAG === "Y" && "CAA", f.NPDES_FLAG === "Y" && "CWA", f.RCRA_FLAG === "Y" && "RCRA", f.SDWIS_FLAG === "Y" && "SDWA", f.TRI_FLAG === "Y" && "TRI"].filter(Boolean).join("/"),
       formal_action_count: formal, total_penalties: num(f.FAC_TOTAL_PENALTIES), tri_ids: echoIds(f.TRI_IDS).join(", ") || null, raw: f, fetched_at: new Date() });
     if (formal > 0 || informal > 0) keyOf.set(f.REGISTRY_ID, [formal, informal, num(f.FAC_TOTAL_PENALTIES) || 0, f.FAC_DATE_LAST_FORMAL_ACTION, f.FAC_DATE_LAST_INFORMAL_ACTION].join("|"));
   }
+  const rows = [...byId.values()];
   if (rows.length < 100) throw new Error(`ECHO Exporter: only ${rows.length} active facilities in covered parishes; file format may have changed`);
   await upsert("echo_facilities", rows, "registry_id");
   console.log(`ECHO Exporter: ${rows.length} active facilities in covered parishes, ${keyOf.size} with actions`);
@@ -316,7 +318,6 @@ async function report() {
   show("TRI top water chemicals, area, latest year", await sql`SELECT chemical, round(water) w, facilities FROM ts_tri_area_chem_year WHERE year=(SELECT max(year) FROM tri_releases) ORDER BY water DESC NULLS LAST LIMIT 12`);
   show("ECHO actions by year and kind", await sql`SELECT year, kind, sum(actions) n, round(sum(penalties)) pen FROM ts_echo_parish_year GROUP BY 1,2 ORDER BY 1,2`);
   show("EDMS documents by year and type (top)", await sql`SELECT extract(year from document_date)::int y, document_type, count(*) FROM edms_documents GROUP BY 1,2 ORDER BY 1 DESC, 3 DESC LIMIT 40`.catch(() => []));
-  show("EDMS-ECHO permit links", await sql`SELECT count(*) links, count(DISTINCT ai) ais, count(DISTINCT registry_id) facilities FROM edms_echo_links`.catch(() => []));
   show("ECHO action types (top 20)", await sql`SELECT kind, action_type, count(*) FROM echo_actions GROUP BY 1,2 ORDER BY 3 DESC LIMIT 20`);
   return "report printed";
 }
