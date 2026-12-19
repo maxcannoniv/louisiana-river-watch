@@ -8,7 +8,7 @@ import { existsSync, statSync } from "fs";
 import * as db from "./db.ts";
 import { buildSnapshot } from "./snapshot.ts";
 import { contactBody, handleContact, turnstileOn } from "./contact.ts";
-import { page, feedList, filtersForm, notableToggle, pager, triPage, echoPage, nrcPage, recordPath, INDEXING, INDEX_TOPICS, TOPIC_PATHS, indexable, SITE, SOURCE_LABEL, CF_BEACON, BEACON } from "./render.ts";
+import { page, feedList, filtersForm, notableToggle, pager, triPage, triChemPage, echoPage, nrcPage, recordPath, INDEXING, INDEX_TOPICS, TOPIC_PATHS, indexable, SITE, SOURCE_LABEL, CF_BEACON, BEACON } from "./render.ts";
 import * as bp from "./bigpicture.ts";
 import { dowPage, regionPage, reportsPage, DOW_PATH, REGION_PATH, REPORTS_PATH } from "./topics.ts";
 import { chemicalsIndexPage, chemicalPage, chemicalSlugs, chemLinkMap } from "./chemicals.ts";
@@ -16,7 +16,7 @@ import { filtersGuidePage, dioxaneFilterPage, FILTERS_PATH, DIOXANE_FILTER_PATH 
 import { glossaryBody } from "./explain.ts";
 import { nearPage } from "./near.ts";
 import { SCOPE_PARISHES, PLACES, IN_LA, COVERED, STATEWIDE, listAnd } from "../scope.ts";
-import { esc, PARISH_LABEL, parishSlug, slugParish, fmtNum, fmtMoney, fmtDate, softCase, isoDate, sitePath } from "./format.ts";
+import { esc, PARISH_LABEL, parishSlug, slugParish, fmtNum, fmtMoney, fmtDate, softCase, isoDate, sitePath, facilityChemPath } from "./format.ts";
 
 const BASE = (Bun.env.SITE_URL || "https://louisianariverwatch.com").replace(/\/$/, "");
 // ---------- the data file ----------
@@ -113,7 +113,8 @@ async function route(req: Request): Promise<Response> {
     const urlset = (urls: string[]) => xml(`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map(x => `<url><loc>${esc(BASE + x)}</loc></url>`).join("")}</urlset>`);
     const ids = await db.sitemapIds();
     const kinds = ["tri", "echo", "nrc"] as const;
-    const byKind = (k: string) => ids.filter((r: any) => r.kind === k);
+    const triChems = await db.triChemsForSitemap();
+    const byKind = (k: string): any[] => k === "tri" ? triChems : ids.filter((r: any) => r.kind === k);
     if (path === "/sitemap.xml") {
       const files = ["/sitemap-pages.xml", ...kinds.flatMap(k => Array.from({ length: Math.ceil(byKind(k).length / SITEMAP_CHUNK) }, (_, i) => `/sitemap-${k}-${i + 1}.xml`))];
       return xml(`<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${files.map(f => `<sitemap><loc>${esc(BASE + f)}</loc></sitemap>`).join("")}</sitemapindex>`);
@@ -122,7 +123,7 @@ async function route(req: Request): Promise<Response> {
     const [, k, n] = path.match(/^\/sitemap-(tri|echo|nrc)-(\d+)\.xml$/) || [];
     const chunk = k ? byKind(k).slice((+n - 1) * SITEMAP_CHUNK, +n * SITEMAP_CHUNK) : [];
     if (!chunk.length) return new Response("Not found", { status: 404, headers: { "content-type": "text/plain" } });
-    return urlset(chunk.map((r: any) => r.kind === "nrc" ? recordPath("nrc", r.rid, [r.a, r.s, r.e]) : recordPath(r.kind, r.rid, [softCase(r.s), r.a, r.e])));
+    return urlset(chunk.map((r: any) => k === "tri" ? facilityChemPath(r.trifd, r.n, r.chemical) : r.kind === "nrc" ? recordPath("nrc", r.rid, [r.a, r.s, r.e]) : recordPath(r.kind, r.rid, [softCase(r.s), r.a, r.e])));
   }
 
 
@@ -148,6 +149,13 @@ async function route(req: Request): Promise<Response> {
   const cm = /^\/chemicals\/([a-z0-9-]+)$/.exec(path);
   if (cm) { const h = await chemicalPage(cm[1]); return h ? html(h) : notFound(); }
   if (path === "/glossary") return html(page({ title: "Glossary: terms in TRI, ECHO and NRC records", path, body: glossaryBody(), description: "Plain-language definitions of the terms used in EPA Toxics Release Inventory, EPA ECHO enforcement and National Response Center records, with agency sources." }));
+  const fc = /^\/facilities\/([0-9A-Z]+)(?:-[a-z0-9-]*)?\/([a-z0-9-]+)$/.exec(path);
+  if (fc) {
+    const d: any = await db.triChem(fc[1], fc[2]); if (!d) return notFound();
+    const canon = facilityChemPath(fc[1], d.facName, d.chem);
+    if (canon !== path) return Response.redirect(BASE + canon, 301);
+    d.loaded = await loaded(); return html(triChemPage(d, canon));
+  }
   const sm = /^\/sites\/([0-9A-Za-z]+)(?:-[a-z0-9-]*)?$/.exec(path);
   if (sm) { const r = await bp.sitePage(sm[1], path, await loaded()); if (!r) return notFound(); return r.redirect ? Response.redirect(BASE + r.redirect, 301) : html(r.html!); }
   let fm = /^\/facilities\/([0-9A-Z]+)(?:-[a-z0-9-]*)?$/.exec(path);
@@ -171,6 +179,7 @@ async function route(req: Request): Promise<Response> {
   m = /^\/records\/(tri|echo|nrc)\/([0-9a-f]+)(?:-[a-z0-9-]*)?$/.exec(path);
   if (m) {
     const [, kind, id] = m;
+    if (kind === "tri") { const to = recordPath("tri", id, []); return to.startsWith("/facilities/") ? Response.redirect(BASE + to, 301) : notFound(); } // one page per facility and chemical now
     const d: any = kind === "tri" ? await db.triRecord(id) : kind === "echo" ? await db.echoRecord(id) : await db.nrcRecord(id);
     if (!d) return notFound();
     d.loaded = await loaded();

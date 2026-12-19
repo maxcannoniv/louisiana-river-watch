@@ -28,6 +28,8 @@ export const slugify = (s: string) => s.toLowerCase().normalize("NFKD").replace(
 export const facilityPath = (trifd: string, name: string) => `/facilities/${trifd}-${slugify(softCase(name))}`;
 // Page for a place EPA ECHO lists with enforcement actions but that files no TRI reports (water systems, small plants,
 // shops), keyed by its ECHO / FRS registry ID.
+// A facility's TRI page for one chemical: every year's form for that chemical.
+export const facilityChemPath = (trifd: string, name: string, chemical: string) => `${facilityPath(trifd, name)}/${slugify(chemical)}`;
 export const sitePath = (registryId: string, name: string) => `/sites/${registryId}-${slugify(softCase(name))}`;
 // Town name for reading and search: "SAINT JAMES" -> "St. James" (as people write it), "LA PLACE" -> "LaPlace".
 export function town(c: string | null | undefined): string {

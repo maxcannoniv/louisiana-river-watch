@@ -1,12 +1,12 @@
 // HTML for the River Watch site. Every sentence on a record page is built from the record's own fields,
 // attributed to its source. No adjectives of judgment, no characterizing intent (see project editorial standards).
-import { esc, softCase, PARISH_LABEL, parishSlug, slugify, fmtDate, isoDate, fmtNum, fmtMoney, unitWord, statuteName, facilityPath, town, sitePath, bareName } from "./format.ts";
+import { esc, softCase, PARISH_LABEL, parishSlug, slugify, fmtDate, isoDate, fmtNum, fmtMoney, unitWord, statuteName, facilityPath, town, sitePath, bareName, facilityChemPath } from "./format.ts";
 import type { FeedRow, Filters } from "./db.ts";
 import { CHART_CSS, CHART_JS } from "./charts.ts";
 import { CONTACT_CSS } from "./contact.ts";
 import { whatIs, LABEL_TERM, term, EXPLAIN_CSS } from "./explain.ts";
 import { MAP_CSS } from "./map.ts";
-import { PAGE_SIZE } from "./db.ts";
+import { PAGE_SIZE, triTarget } from "./db.ts";
 import { PLACES, IN_LA, STATEWIDE } from "../scope.ts";
 
 export const SITE = "Louisiana River Watch";
@@ -34,7 +34,9 @@ const RECORD_TYPE: Record<string, string> = {
 };
 
 // ---------- URLs and headlines ----------
+// A TRI form lives on its facility's page for that chemical (all years), at the row for its year.
 export function recordPath(kind: string, rid: string, parts: (string | null | undefined)[]) {
+  if (kind === "tri") { const t = triTarget(rid); if (t) return `${facilityChemPath(t.trifd, t.fac, t.chem)}#y${t.year}`; }
   const s = slugify(parts.filter(Boolean).join(" "));
   return `/records/${kind}/${encodeURIComponent(rid)}${s ? "-" + s : ""}`;
 }
@@ -392,6 +394,63 @@ export function triPage(d: any, path: string) {
   ${provenance("tri", `Reporting year ${r.year}`, d.loaded)}`;
   return page({ title: h, shortTitle: recordTitle(fr, town(r.city)), description: summary.replace(/<[^>]+>/g, "").slice(0, 300), path, body, jsonld: [ld({ kind: "tri", name: h, when: String(r.year), desc: summary.replace(/<[^>]+>/g, ""), url: path, place: { name: [fac, where].filter(Boolean).join(", "), town: town(r.city), parish: r.parish, lat: r.lat, lon: r.lon },
     vars: [`${r.chemical}: fugitive air, stack air, water, underground injection, on-site and off-site totals (${unitWord(u)}, facility-reported)`], keywords: [fac, r.chemical, r.cas ? `CAS ${r.cas}` : null, town(r.city), r.parish ? PARISH_LABEL(r.parish) : null, "Toxics Release Inventory"] }), crumbLd(fac, facHref, recordTitle(fr), path)] });
+}
+
+// One facility's TRI forms for one chemical, every year on one page (replaces one page per form).
+export function triChemTitle(fac: string, twn: string, chem: string, lo: number, hi: number) {
+  const bare = bareName(fac), yrs = lo === hi ? String(lo) : `${lo}–${hi}`;
+  const at = twn && !bare.toLowerCase().includes(twn.toLowerCase()) ? ` (${twn})` : "";
+  return [`${fac}${at}: ${chem} releases, ${yrs}`, `${bare}${at}: ${chem} releases, ${yrs}`, `${bare}${at}: ${chem}, ${yrs}`, `${bare}: ${chem}, ${yrs}`].find(x => x.length <= TITLE_MAX)
+    ?? clip(`${bare}: ${chem}`, TITLE_MAX);
+}
+export function triChemPage(d: any, path: string) {
+  const forms = d.forms as any[]; const r = forms[0]; const u = r.unit; const fac = softCase(d.facName || r.facility_name);
+  const facHref = facilityPath(r.trifd, d.facName || r.facility_name);
+  const where = [town(r.city), r.parish ? PARISH_LABEL(r.parish) : null].filter(Boolean).join(", ");
+  const lo = Number(d.range?.lo), hi = Number(d.range?.hi);
+  const yrs = [...new Set(forms.map(f => Number(f.year)))];
+  const first = Math.min(...yrs), last = Math.max(...yrs);
+  const air = (f: any) => f.fugitive_air === null && f.stack_air === null ? null : (Number(f.fugitive_air) || 0) + (Number(f.stack_air) || 0);
+  const latest = forms.filter(f => Number(f.year) === last);
+  const sum = (k: string) => latest.reduce((a, f) => a + (Number(f[k]) || 0), 0);
+  const lAir = latest.reduce((a, f) => a + (air(f) || 0), 0);
+  const h = `${fac}: ${d.chem} releases reported to EPA`;
+  const summary = `${esc(fac)}${where ? ` (${esc(where)})` : ""} filed EPA Toxics Release Inventory forms for ${esc(d.chem)} for ${yrs.length === 1 ? `${last}` : `${yrs.length} reporting years between ${first} and ${last}`}. `
+    + `For ${last}, the facility reported ${fmtNum(sum("onsite_total"))} ${unitWord(u, sum("onsite_total"))} released on site: ${fmtNum(lAir)} ${unitWord(u, lAir)} to air and ${fmtNum(sum("water"))} ${unitWord(u, sum("water"))} to water. `
+    + `TRI figures are submitted and certified by the facility and compiled by EPA; they are not measurements taken by EPA.`;
+  const flags = [r.carcinogen ? "TRI carcinogen flag: yes" : null, r.pbt ? "TRI PBT flag: yes" : null, r.pfas ? "TRI PFAS flag: yes" : null].filter(Boolean) as string[];
+  const byYear = new Map<number, any[]>(); for (const f of forms) { const y = Number(f.year); byYear.set(y, [...(byYear.get(y) || []), f]); }
+  const rows: string[] = [];
+  for (let y = hi; y >= Math.min(lo, first); y--) {
+    const fs = byYear.get(y);
+    if (!fs) { rows.push(`<tr id="y${y}"><td>${y}</td><td colspan="7" class="note">No form for this chemical from this facility in the TRI data files loaded here</td></tr>`); continue; }
+    fs.forEach((f, i) => rows.push(`<tr${i === 0 ? ` id="y${y}"` : ""}><td>${y}</td><td class="n">${fmtNum(f.fugitive_air)}</td><td class="n">${fmtNum(f.stack_air)}</td><td class="n">${fmtNum(f.water)}</td><td class="n">${fmtNum(f.underground)}</td><td class="n">${fmtNum(f.onsite_total)}</td><td class="n">${fmtNum(f.offsite_total)}</td><td><a href="https://data.epa.gov/efservice/tri_reporting_form/doc_ctrl_num/${encodeURIComponent(f.doc_ctrl_num)}/JSON" rel="nofollow">${esc(f.doc_ctrl_num)}</a></td></tr>`));
+  }
+  const body = `<style>tr:target td{font-weight:bold}</style>${crumb(fac, facHref)}${badges("tri", r.parish, flags)}<h1>${esc(h)}</h1>${whatIs("tri")}<p class="summary">${summary}</p>
+  <p class="note">All chemicals and enforcement listings for this facility: <a href="${esc(facHref)}">${esc(fac)}${where ? `, ${esc(where)}` : ""}</a>.</p>
+  <h2>Key facts</h2>${facts([
+    ["Facility", `<a href="${esc(facHref)}">${esc(fac)}</a>` + (r.parent_co ? ` <span class="note">(parent company listed: ${esc(softCase(r.parent_co))})</span>` : "")],
+    ["Location", esc(where || "not listed")], ["Chemical", `${esc(d.chem)}${r.cas ? ` <span class="note">CAS ${esc(r.cas)}</span>` : ""}`],
+    ["Years with a form", esc(yrs.length === 1 ? String(last) : `${yrs.length} (${first}–${last})`)], ["Industry sector", esc(r.industry_sector || "not listed")], ["TRI facility ID", esc(r.trifd)],
+  ])}
+  ${flags.length ? `<p class="note">These flags are fields in EPA's TRI data for this chemical, shown as EPA publishes them. They describe the chemical's classification in TRI, not the effect of any release. See <a href="https://www.epa.gov/toxics-release-inventory-tri-program/tri-basic-data-files-guide" rel="nofollow">EPA's TRI Basic Data Files guide</a>.</p>` : ""}
+  <h2>Every form, by year</h2>
+  <table><thead><tr><th>Year</th><th class="n">Fugitive air</th><th class="n">Stack air</th><th class="n">Water</th><th class="n">Underground injection</th><th class="n">Total on-site</th><th class="n">Off-site transfers</th><th>Form (EPA Envirofacts)</th></tr></thead><tbody>${rows.join("")}</tbody></table>
+  <p class="note">Quantities in ${esc(unitWord(u))}, as the facility reported them. Method: each TRI form this facility filed for this chemical, as published in EPA's TRI Basic Data Files for Louisiana (${lo}–${hi}). Each form number links to the form at EPA. Changes between years can reflect production, estimation method or reporting.</p>
+  ${fitsTable(latest[0], d.fits)}
+  <h2>Source documents</h2>${sources([
+    { href: `https://data.epa.gov/efservice/downloads/tri/mv_tri_basic_download/${last}_LA/csv`, label: `EPA TRI Basic Data File, Louisiana, ${last} (CSV)` },
+    { href: "https://www.epa.gov/toxics-release-inventory-tri-program/tri-basic-data-files-calendar-years-1987-present", label: "EPA TRI Basic Data Files, all years" },
+    ...(r.frs_id ? [{ href: `https://echo.epa.gov/detailed-facility-report?fid=${encodeURIComponent(r.frs_id)}`, label: `EPA ECHO Detailed Facility Report (FRS ID ${r.frs_id})` }] : []),
+  ])}
+  ${d.echoN ? `<p class="note">EPA ECHO lists ${fmtNum(d.echoN)} enforcement ${Number(d.echoN) === 1 ? "listing" : "listings"} for this facility; see <a href="${esc(facHref)}">the facility page</a>.</p>` : ""}
+  ${d.others.length ? `<h2>Other chemicals this facility reported</h2><ul class="cols2">${(d.others as any[]).map(x => `<li><a href="${esc(facilityChemPath(r.trifd, d.facName, x.chemical))}">${esc(x.chemical)}</a> <span class="note">last form ${esc(x.last)}</span></li>`).join("")}</ul>` : ""}
+  ${TRI_CONTEXT}<p class="note">The newest TRI reporting year loaded on this site is ${hi}; EPA publishes each year's TRI data the following year.</p>
+  ${provenance("tri", `Reporting years ${first}–${last}`, d.loaded)}`;
+  const title = triChemTitle(fac, town(r.city), d.chem, first, last);
+  const desc = summary.replace(/<[^>]+>/g, "").slice(0, 300);
+  return page({ title, fullTitle: true, description: desc, path, body, jsonld: [ld({ kind: "tri", name: title, when: first === last ? String(last) : `${first}/${last}`, desc, url: path, place: { name: [fac, where].filter(Boolean).join(", "), town: town(r.city), parish: r.parish, lat: r.lat, lon: r.lon },
+    vars: [`${d.chem}: fugitive air, stack air, water, underground injection, on-site and off-site totals by year (${unitWord(u)}, facility-reported)`], keywords: [fac, d.chem, r.cas ? `CAS ${r.cas}` : null, town(r.city), r.parish ? PARISH_LABEL(r.parish) : null, "Toxics Release Inventory"] }), crumbLd(fac, facHref, title, path)] });
 }
 
 export function echoPage(d: any, path: string) {

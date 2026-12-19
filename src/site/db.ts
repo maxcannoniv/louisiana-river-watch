@@ -3,6 +3,7 @@
 import { Database } from "bun:sqlite";
 import { RIVER, SCOPE_PARISHES } from "../scope.ts";
 import { LDEQ_KEEP as KEEP, ldeqRefs } from "./snapshot.ts";
+import { slugify } from "./format.ts";
 export { ldeqRefs };
 // SQL list from the fixed parish names in scope.ts (constants, never user input).
 const inList = (ps: string[]) => `(${ps.map(p => `'${p.replace(/'/g, "")}'`).join(",")})`;
@@ -15,7 +16,7 @@ const memo = new Map<string, unknown>();
 export function open(path: string) {
   const next = new Database(path, { readonly: true });
   next.exec("PRAGMA cache_size=-8000"); // 8 MB page cache
-  const old = file; file = next; loadedAt = new Date(); memo.clear();
+  const old = file; file = next; loadedAt = new Date(); memo.clear(); triIdx = null;
   if (old) setTimeout(() => old.close(false), 30_000);
 }
 export const isOpen = () => file !== null;
@@ -390,4 +391,33 @@ export const site = c("site", (id: string) => {
   const actions = q(`SELECT id, kind, statute, lead_agency, action_type, action_date, penalty, enf_identifier FROM echo_actions WHERE registry_id = $1
     ORDER BY action_date DESC NULLS LAST`, [id]);
   return { f, tri: tri[0] || null, actions };
+});
+
+// ---------- TRI: one page per facility and chemical ----------
+// Each TRI form (document control number) is shown on its facility's page for that chemical, which lists every year.
+// The index maps a form to that page, for links and for redirects from the old one-page-per-form URLs.
+type TriTarget = { trifd: string; fac: string; chem: string; year: number };
+let triIdx: Map<string, TriTarget> | null = null;
+export function triTarget(doc: string): TriTarget | null {
+  if (!file) return null;
+  if (!triIdx) {
+    const names = new Map(q(`SELECT trifd, max(facility_name) n FROM tri_releases GROUP BY trifd`).map(r => [r.trifd, r.n]));
+    triIdx = new Map(q(`SELECT doc_ctrl_num doc, trifd, chemical, year FROM tri_releases`).map(r => [r.doc, { trifd: r.trifd, fac: names.get(r.trifd), chem: r.chemical, year: Number(r.year) }]));
+  }
+  return triIdx.get(doc) || null;
+}
+// Facility and chemical pairs in scope, for the sitemap.
+export const triChemsForSitemap = c("trichems", () => q(`SELECT trifd, max(facility_name) OVER (PARTITION BY trifd) n, chemical FROM tri_releases WHERE parish IN ${SCOPE}`)
+  .reduce((m: Map<string, any>, r: any) => m.set(r.trifd + "|" + r.chemical, r), new Map()).values().toArray().sort((a: any, b: any) => a.trifd < b.trifd ? -1 : a.trifd > b.trifd ? 1 : a.chemical < b.chemical ? -1 : 1));
+export const triChem = c("trichem", (trifd: string, chemSlug: string) => {
+  const chems = q(`SELECT chemical, sum(coalesce(fugitive_air,0)+coalesce(stack_air,0)+coalesce(water,0)) tot, max(year) last, max(unit) unit FROM tri_releases WHERE trifd=$1 GROUP BY chemical ORDER BY tot DESC`, [trifd]);
+  const chem = chems.find(r => slugify(r.chemical) === chemSlug)?.chemical;
+  if (!chem) return null;
+  const forms = q(`SELECT * FROM tri_releases WHERE trifd=$1 AND chemical=$2 ORDER BY year DESC, doc_ctrl_num`, [trifd, chem]).map(bools);
+  const [fac] = q(`SELECT max(facility_name) n FROM tri_releases WHERE trifd=$1`, [trifd]);
+  const range = q(`SELECT min(year) lo, max(year) hi FROM tri_releases`)[0];
+  const r = forms[0];
+  const fits = triFitsNow(chem, Number(r.year), r.parish);
+  const echoN = r.frs_id ? q(`SELECT count(*) n FROM echo_actions WHERE registry_id=$1`, [r.frs_id])[0].n : 0;
+  return { chem, forms, facName: fac.n, range, fits, others: chems.filter(x => x.chemical !== chem), echoN };
 });
