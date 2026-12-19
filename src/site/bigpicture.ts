@@ -469,7 +469,7 @@ export async function facilityPage(trifd: string, reqPath: string, loaded?: Load
 // Safe Drinking Water Act program for them) say so, because that is how people look them up.
 export function siteTitle(name: string, twn: string, programs: string | null): { title: string; short: string } {
   const loc = !twn ? "Louisiana" : norm(name).includes(norm(twn)) ? "LA" : `${twn}, LA`;
-  const water = isWaterSystem(programs);
+  const water = isWaterSystem(programs, name);
   const what = water ? "drinking water compliance records" : "EPA enforcement and inspection records";
   const title = `${name} (${loc}): ${what}`;
   const forms = [...new Set([name, bareName(name)])];
@@ -477,7 +477,10 @@ export function siteTitle(name: string, twn: string, programs: string | null): {
     .flatMap(f => forms.map(f)).find(x => x.length <= 60) ?? clip(bareName(name), 60 - loc.length - 2) + `, ${loc}`;
   return { title, short };
 }
-const isWaterSystem = (programs: string | null) => (programs || "").split("/").filter(Boolean).join("/") === "SDWA";
+// A public water system: ECHO lists only the Safe Drinking Water Act program, or lists it and the name says water
+// system (many also hold a Clean Water Act permit for their plant's discharge).
+const isWaterSystem = (programs: string | null, name = "") => { const p = (programs || "").split("/").filter(Boolean);
+  return p.includes("SDWA") && (p.length === 1 || /\bwater (system|works|district)\b|\bwater(works)?\b.*\b(dist|district|corp|association|assn)\b/i.test(name)); };
 const PROGRAM_NAME: Record<string, string> = { CAA: "Clean Air Act", CWA: "Clean Water Act", RCRA: "hazardous waste (RCRA)", SDWA: "Safe Drinking Water Act", TRI: "Toxics Release Inventory" };
 export async function sitePage(id: string, reqPath: string, loaded?: Loaded): Promise<{ redirect?: string; html?: string } | null> {
   const d = await db.site(id); if (!d) return null;
@@ -491,7 +494,7 @@ export async function sitePage(id: string, reqPath: string, loaded?: Loaded): Pr
   const years = acts.map(a => a.action_date ? new Date(a.action_date).getUTCFullYear() : null).filter(Boolean) as number[];
   const since = years.length ? Math.min(...years) : null;
   const progs = (f.programs || "").split("/").filter(Boolean);
-  const water = isWaterSystem(f.programs);
+  const water = isWaterSystem(f.programs, f.name || "");
   const street = softCase(f.street);
   const where = [street, twn, parish].filter(Boolean).join(", ");
   const inShort = `<div class="inshort">
