@@ -8,7 +8,7 @@ import { existsSync, statSync } from "fs";
 import * as db from "./db.ts";
 import { buildSnapshot } from "./snapshot.ts";
 import { contactBody, handleContact, turnstileOn } from "./contact.ts";
-import { page, feedList, filtersForm, notableToggle, pager, triPage, triChemPage, echoPage, nrcPage, recordPath, INDEXING, INDEX_TOPICS, TOPIC_PATHS, indexable, SITE, SOURCE_LABEL, CF_BEACON, BEACON } from "./render.ts";
+import { page, feedList, filtersForm, notableToggle, pager, triPage, triChemPage, echoPage, nrcPage, recordPath, INDEXING, INDEX_TOPICS, INDEX_RECORDS, TOPIC_PATHS, indexable, robotsFor, SITE, SOURCE_LABEL, CF_BEACON, BEACON } from "./render.ts";
 import * as bp from "./bigpicture.ts";
 import { dowPage, regionPage, reportsPage, DOW_PATH, REGION_PATH, REPORTS_PATH } from "./topics.ts";
 import { chemicalsIndexPage, chemicalPage, chemicalSlugs, chemLinkMap } from "./chemicals.ts";
@@ -112,7 +112,7 @@ async function route(req: Request): Promise<Response> {
     const xml = (body: string) => new Response(`<?xml version="1.0" encoding="UTF-8"?>${body}`, { headers: headers("application/xml") });
     const urlset = (urls: string[]) => xml(`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map(x => `<url><loc>${esc(BASE + x)}</loc></url>`).join("")}</urlset>`);
     const ids = await db.sitemapIds();
-    const kinds = ["tri", "echo", "nrc"] as const;
+    const kinds = INDEX_RECORDS ? ["tri", "echo", "nrc"] as const : [] as const; // record pages are noindex unless INDEX_RECORDS=on
     const triChems = await db.triChemsForSitemap();
     const byKind = (k: string): any[] => k === "tri" ? triChems : ids.filter((r: any) => r.kind === k);
     if (path === "/sitemap.xml") {
@@ -121,7 +121,7 @@ async function route(req: Request): Promise<Response> {
     }
     if (path === "/sitemap-pages.xml") return urlset(["/", ...TOPIC_PATHS, REPORTS_PATH, "/records", "/numbers", "/facilities", "/parishes", "/chemicals", FILTERS_PATH, DIOXANE_FILTER_PATH, "/glossary", "/near", "/about", "/contact", ...(await chemicalSlugs()), ...(await db.facilityIdsForSitemap()).map((r: any) => bp.facilityPath(r.trifd, r.n)), ...(await db.scopeParishes()).map(p => `/parishes/${parishSlug(p)}`), ...(await db.siteIdsForSitemap()).map((r: any) => sitePath(r.registry_id, r.name))]);
     const [, k, n] = path.match(/^\/sitemap-(tri|echo|nrc)-(\d+)\.xml$/) || [];
-    const chunk = k ? byKind(k).slice((+n - 1) * SITEMAP_CHUNK, +n * SITEMAP_CHUNK) : [];
+    const chunk = k && INDEX_RECORDS ? byKind(k).slice((+n - 1) * SITEMAP_CHUNK, +n * SITEMAP_CHUNK) : [];
     if (!chunk.length) return new Response("Not found", { status: 404, headers: { "content-type": "text/plain" } });
     return urlset(chunk.map((r: any) => k === "tri" ? facilityChemPath(r.trifd, r.n, r.chemical) : r.kind === "nrc" ? recordPath("nrc", r.rid, [r.a, r.s, r.e]) : recordPath(r.kind, r.rid, [softCase(r.s), r.a, r.e])));
   }
@@ -277,7 +277,7 @@ const server = Bun.serve({
       const res = await route(req);
       const p = decodeURIComponent(new URL(req.url).pathname);
       const ok = res.status === 200 && (indexable(p) || p === "/robots.txt" || /^\/sitemap(-[a-z]+(-\d+)?)?\.xml$/.test(p) || (INDEXNOW_KEY && p === `/${INDEXNOW_KEY}.txt`));
-      if (!ok) res.headers.set("x-robots-tag", "noindex, nofollow");
+      if (!ok) res.headers.set("x-robots-tag", res.status === 200 && robotsFor(p) === "noindex,follow" ? "noindex, follow" : "noindex, nofollow");
       return EXCLUDE_IPS.length && excludedIp(req) ? await dropBeacon(res) : res;
     }
     catch (e) { console.error(new Date().toISOString(), req.url, e); return new Response("Something went wrong loading this page.", { status: 500, headers: { "content-type": "text/plain" } }); }
