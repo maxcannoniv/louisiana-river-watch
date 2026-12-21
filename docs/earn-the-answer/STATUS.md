@@ -1,9 +1,9 @@
 # Earn the Answer · Status Dashboard
 
 **Project:** Louisiana River Watch · **Domain:** https://louisianariverwatch.com  
-**Last updated:** 2026-12-21 · **Active stage:** 1.2 done (free sources); Treg lookups pending, then 1.3
+**Last updated:** 2026-12-21 · **Active stage:** 1.2 done (free sources + Treg volume); next 1.3
 
-Run 2: Stage 1 (1.1 ✓ · 1.2 ✓ free part · 1.3) → Stage 2 (2.1 · 2.2 · 2.3) → Stage 3 (3.1A · 3.2A · 3.2B)  
+Run 2: Stage 1 (1.1 ✓ · 1.2 ✓ · 1.3) → Stage 2 (2.1 · 2.2 · 2.3) → Stage 3 (3.1A · 3.2A · 3.2B)  
 Run 1 (2026-12-08): all of Stage 1–2 and 3.1A done; W1–W4 shipped.
 
 ## Top Priorities Right Now
@@ -24,7 +24,8 @@ Run 1 (2026-12-08): all of Stage 1–2 and 3.1A done; W1–W4 shipped.
 
 - [x] Step 1.2 with free sources (approved 2026-12-21)
 - [x] Treg approved with a $5 total cap (2026-12-21)
-- [ ] Owner connects Treg at claude.ai/customize/connectors (`https://treg.to/mcp/`)
+- [x] Treg connected 2026-12-21 (free credit; $0.39 spent, $0.61 left)
+- [ ] Go ahead with Step 1.3 (evidence and unique sources)
 - [ ] Optional: verify louisianariverwatch.com in Bing Webmaster (free; unlocks Bing data and its keyword tool)
 - [ ] Carried over from run 1, still open: W7 drinking-water wording, W5 CSV downloads, W12 llms.txt
 
@@ -48,5 +49,6 @@ Run 1 (2026-12-08): all of Stage 1–2 and 3.1A done; W1–W4 shipped.
 | 2026-12-08 | Crawler | `audits/2026-12-08-crawler.md` | 3,629 sitemap URLs redirect; long titles template-wide |
 | 2026-12-08 | Mobile UX | `audits/2026-12-08-mobile-user.md` | 4 complete, 1 partial, 1 blocked; no sideways scroll |
 | 2026-12-11 | GSC | `data/2026-12-11-gsc-snapshot.md` | 382 impr, 24 clicks; plant + town queries |
+| 2026-12-21 | Demand (Treg) | `data/2026-12-21-demand.csv` | plant names 10–1,600/mo LA; carbon capture 390; topics ≤20 |
 | 2026-12-21 | Coverage | `audits/2026-12-21-coverage.md` | 15 decisions checked; AI answers unmeasured; new D21 (RMP) |
 | 2026-12-21 | Demand + GSC | `data/2026-12-21-demand-plan.md`, `data/2026-12-21-gsc-pages.csv` | 4,527 impr, 74 clicks; 75% of impr on now-noindexed records; 6 new decisions |

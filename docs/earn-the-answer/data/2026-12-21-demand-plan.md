@@ -58,3 +58,13 @@ Run in a session that has the Treg connector. First `catalog search` + `catalog 
 3. **Related keywords / suggestions** for 6 seeds: "louisiana chemical plant", "water system violation louisiana", "louisiana carbon capture well", "louisiana fish advisory", "plant flaring louisiana", "louisiana pollution records". Save `data/YYYY-MM-DD-expansion.csv`.
 4. **Competitor ranked keywords** (Louisiana filter): recallcheck.net, tapwaterdata.com, projects.propublica.org.
 5. **AI answers** (LLM responses), 10 prompts from the D-cards (D1, D3, D5, D8, D15, D16, D21) on 2 platforms; save `data/YYYY-MM-DD-citations.csv` (cited / not cited / accuracy).
+
+## Treg run 1 results (2026-12-21)
+
+**Spend:** $0.387 of the $1 free credit (cap $5); balance $0.613. Two sessions ran overlapping calls; ~$0.16 of results expired on Treg before being saved (US volume, AI volume), so those are not in the CSVs.
+
+- `data/2026-12-21-demand.csv`: 50 seeds, Google Ads, Louisiana, monthly Dec 2025 – Nov 2026. `data/2026-12-21-expansion.csv`: autocomplete-style ideas for 3 seeds.
+- **Plant names carry the volume:** 1,300–1,600/mo for the five largest plants, 170–720 for mid-size, 10–40 for small. Topic phrases (parish + "chemical plants", chemical + "louisiana", flaring, fish advisories) are 0–20/mo.
+- **Carbon capture is the largest non-plant topic:** 390/mo avg, 880 in May–Jun 2026. "cancer alley" 880/mo (D14, retired by owner).
+- **Water:** "is new orleans tap water safe" 50/mo; named small systems can be large ("cheniere drew water system" 880/mo US), and tapwaterdata.com takes them.
+- **Not answered:** Dec 2026 isn't in the volume data, so the Dow story spike is absent. Competitor ranked keywords for recallcheck.net returned no Louisiana rows; ProPublica rows were unrelated (nursing boards, nonprofits). The AI-mention search for "louisiana chemical plant" returned off-topic prompts ($0.077), so AI citations stay `unmeasured`.

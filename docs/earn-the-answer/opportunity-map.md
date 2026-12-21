@@ -2,7 +2,7 @@
 
 Canonical decision spine for Earn the Answer. Keep Decision IDs stable. Never delete a row; mark retired decisions `retired` with date and reason.
 
-**Last updated:** 2026-12-21 · **Current stage:** 1.2 (second run; audit `audits/2026-12-21-coverage.md`)
+**Last updated:** 2026-12-21 · **Current stage:** 1.2 done (audit `audits/2026-12-21-coverage.md`; Treg volume `data/2026-12-21-demand.csv`)
 
 ## Changes since 2026-12-08
 
@@ -12,7 +12,7 @@ Canonical decision spine for Earn the Answer. Keep Decision IDs stable. Never de
 - **New decisions:** D15–D20 (6 `whitespace`). Two demand themes parked as `leave-alone`: asbestos-exposure queries (~35 query rows; legal-ad SERP, outside a records site's scope) and live boil-water notices (LDH owns them; its list sits behind a CAPTCHA).
 - **Shipped since:** W2–W4 (PR 15: titles, Dow source line, LDEQ document listings on facility pages), facility-name titles (PR 23), structured data (PR 24), filter pages (PR 25–26).
 
-Search Console impressions below are this site's own visibility (Google, US+world, Nov 22–Dec 19), not market search volume. Market volume and AI volume are still `unknown`.
+Demand column: "LA vol" = Google Ads monthly average, Louisiana, Dec 2025–Nov 2026 (DataForSEO via Treg, `data/2026-12-21-demand.csv`); "impr"/"clicks" = this site's Search Console (Google, Nov 22–Dec 19). They are different measures and are never added. AI volume is still `unknown` (the stored AI-volume answer expired before it was read).
 
 ## Demand Themes & Strategic Vehicles
 
@@ -39,21 +39,21 @@ Search Console impressions below are this site's own visibility (Google, US+worl
 | --- | --- | --- | --- | --- | --- |
 | D1 | Dow Hahnville 1,4-dioxane: how much? | 55 impr · 4 clicks | partial / evidence | E1 · Ready | /dow-hahnville-1-4-dioxane · existing |
 | D2 | What's reported near my ZIP? | ~0 | partial / usability | E1–E3 · Ready | /near · live |
-| D3 | What's reported in my parish? | 46 impr (11 parishes) | complete / authority | E1–E3 · Ready | /parishes/{slug} · live |
-| D4 | Who releases chemical X here? | 141 impr · pos 12 | partial / authority | E1, E6 · Ready | /chemicals/{slug} · live |
-| D5 | Has facility X faced enforcement? | 749 hub impr · 2 clicks | partial / usability | E2, E4 · Ready | /facilities/{id} · records noindex |
+| D3 | What's reported in my parish? | LA vol ~10–210/mo; 46 impr | complete / authority | E1–E3 · Ready | /parishes/{slug} · live |
+| D4 | Who releases chemical X here? | LA vol ≤10/mo; 141 impr | partial / authority | E1, E6 · Ready | /chemicals/{slug} · live |
+| D5 | Has facility X faced enforcement? | LA vol 10–1,600/mo per plant | partial / usability | E2, E4 · Ready | /facilities/{id} · records noindex |
 | D6 | What did NRC report on a date? | 152 impr | partial / discovery | E3 · Ready | records noindex since Dec 21 |
 | D7 | What do TRI/ECHO/NRC terms mean? | ~0 | complete / none | E1–E3 · Ready | /glossary · live |
-| D8 | Does my tap water come from the river below these plants? | unknown | missing / evidence | U1 · Needs collection | new /drinking-water · proposed |
+| D8 | Does my tap water come from the river below these plants? | LA vol ~50/mo | missing / evidence | U1 · Needs collection | new /drinking-water · proposed |
 | D9 | What did LDEQ get told about a plant incident? | unknown | partial / evidence | U2 · Ready | facility LDEQ panel · live (listings only) |
 | D10 | What enforcement did LDEQ issue this month? | unknown | missing / evidence | U3 · Needs verification | /ldeq-enforcement · proposed |
 | D11 | What's being permitted near me; can I comment? | unknown | missing / evidence | U2 · Ready | /permits · proposed |
 | D12 | Records for other high-interest stories | 1,4-dioxane pages 98 impr | partial / evidence | E1, E6 · Ready | topic pages · proposed |
 | D13 | Can I download the data? | unknown | missing / authority | U4 · Ready | CSV + Dataset JSON-LD · proposed |
 | D14 | Neutral numbers for "Cancer Alley" | high (hyp.) | partial / none | E1–E3 · Ready | retired 2026-12-08 (owner: no term) |
-| D15 | Is my small water system in violation? | 150 impr · 13 clicks | partial / discovery | U8 · Needs collection | ECHO SDWA records (noindex) · proposed hub |
-| D16 | What new plant or CO2 well is proposed near me? | unknown (news-heavy) | missing / evidence | U7 · Needs collection | proposed |
-| D17 | What is happening at that plant right now? | NRC 152 impr (proxy) | missing / evidence | E3, U5 · Needs collection | proposed |
+| D15 | Is my small water system in violation? | named systems to 880/mo; 13 clicks | partial / discovery | U8 · Needs collection | ECHO SDWA records (noindex) · proposed hub |
+| D16 | What new plant or CO2 well is proposed near me? | LA vol 390/mo (peak 880) | missing / evidence | U7 · Needs collection | proposed |
+| D17 | What is happening at that plant right now? | LA vol ≤10/mo per phrase | missing / evidence | E3, U5 · Needs collection | proposed |
 | D18 | Can I eat the fish / swim here? | unknown | missing / evidence | U9 · Needs collection | proposed |
 | D19 | Can my newsroom or AI tool query these records? | unknown | missing / authority | U4, U6 · Ready | llms.txt / API / MCP · proposed |
 | D20 | Tell me when something new is filed for my plant or parish | unknown | missing / usability | U6 · Ready | alerts / RSS · proposed |
@@ -113,6 +113,7 @@ Search Console impressions below are this site's own visibility (Google, US+worl
 - **Gap route & evidence:** `evidence` · E2, E4 (U2 unlocks it)
 - **Home & next action (2.1):** facility page gains an "LDEQ documents" section (W4, live via PR 15)
 - **2026-12-21:** GSC: 185 facility hubs had 749 impr but 2 clicks at avg pos 18; ECHO record pages had 987 impr, 24 clicks, pos 10.9 and are now noindex (PR 47). Dominant query shape is plant name + town ("linde geismar plant" pos 7, "taminco us llc" pos 22, "honeywell baton rouge plant" pos 69). The facility hub must now win these alone.
+- **Volume (Treg, LA, 12-mo avg):** big plants 1,300–1,600/mo ("dow plaquemine", "shell norco", "formosa plastics baton rouge", "exxonmobil baton rouge refinery", "placid refining"); mid plants 170–590 ("cf industries donaldsonville", "koch methanol st james" rising to 720 in Nov); small plants 10–40. Much of it is likely navigational (jobs, directions), so treat as ceiling, not addressable demand.
 - **2026-12-21 (1.2):** route `usability`. The hub lacks what the plant makes, its NRC reports and an LDEQ document filter; near-duplicate chemical names and mismatched "2026 so far" dates look like errors. See audit.
 - **Audits:** Crawler `warn` (titles to 113 chars, no JSON-LD) · Mobile `complete`
 
@@ -181,7 +182,7 @@ Search Console impressions below are this site's own visibility (Google, US+worl
 - **Origin:** `whitespace` *(discovered via: Search Console, 2026-12-21. ECHO record pages for Southgate MHP Water System and Country Aire MHP took 11 of 74 clicks)*
 - **Theme & vehicle:** Drinking water · `expand`
 - **Audience / market:** households on small community systems (mobile-home parks, rural water districts) · hyper-local, statewide
-- **Demand (source, unit, period):** GSC, Nov 22–Dec 19: 81 ECHO records for water systems, 150 impr, 13 clicks (17.6% of site clicks). Queries "sligo water system" (pos 4), "hammock water system" (pos 9), "ward6water" (pos 6), "magnolia water uoc llc". Market volume `unknown`.
+- **Demand (source, unit, period):** GSC, Nov 22–Dec 19: 81 ECHO records for water systems, 150 impr, 13 clicks (17.6% of site clicks). Queries "sligo water system" (pos 4), "hammock water system" (pos 9), "ward6water" (pos 6), "magnolia water uoc llc". Market: tapwaterdata.com ranks pos 6 for "cheniere drew water system" (880/mo US, a Louisiana system) and wins named-system queries nationwide (Serpstat via Treg). Autocomplete: "louisiana water system grades", "la water system map".
 - **Owned vs outside:** Owned ECHO SDWA records (`partial`, noindex since PR 47; no per-system hub) · Outside: EPA ECHO/SDWIS, tapwaterdata.com, EWG Tap Water, LDH Water Grade · Visibility: record pages ranked pos 5–9
 - **Gap route & evidence:** `discovery` · Refs: E2, U8 · Recheck: quarterly SDWIS refresh
 - **Home & next action (2.1):** a per-water-system hub (one indexable page per system, records listed on it) · User next step: open the system's own notice or CCR
@@ -193,7 +194,7 @@ Search Console impressions below are this site's own visibility (Google, US+worl
 - **Origin:** `whitespace` *(discovered via: news SERP 2026: Ascension carbon-capture hearing (WAFB, Apr 2026), Plaquemines LNG expansion, Entergy gas plant hearing (Nov 2026), EIP Louisiana CCS project list)*
 - **Theme & vehicle:** Proposed projects, permits, hearings · `expand`
 - **Audience / market:** residents near proposed sites, advocates, reporters · local, statewide
-- **Demand:** `unknown` *(hyp.: "carbon capture well near me Louisiana", "<project> public hearing", "new plant <parish> 2027")*
+- **Demand:** Google, Louisiana: "carbon capture louisiana" 390/mo avg, 880 in May–Jun 2026; "lng louisiana" 210/mo; "ldeq public notices" 40/mo. Autocomplete adds "projects", "opposition", "moratorium", "legislation".
 - **Owned vs outside:** Owned none (`missing`) · Outside: LDEQ public notices, LDENR Class VI pages, news, EIP PDFs, ProPublica 2024 new-plants map
 - **Gap route & evidence:** `evidence` · U7 (`Needs collection`) · Recheck: weekly public-notice cycle
 - **Home & next action (2.1):** proposed. Overlaps D11 (permits); 2.1 picks one canonical home.

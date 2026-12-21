@@ -28,7 +28,7 @@
 | --- | --- | --- |
 | Search Console | GSC property `https://louisianariverwatch.com/` via Windsor.ai (free plan, ~30 days of history; query rows omit anonymized queries) | `connected` |
 | Bing Webmaster | Windsor `bing_webmaster` | `unavailable` (LRW not verified in Bing; returns NotAuthorized) |
-| Keyword / AI volume | Treg (DataForSEO tools) via claude.ai custom connector `https://treg.to/mcp/` | `pending` (owner connecting 2026-12-21) |
+| Keyword / AI volume | Treg (DataForSEO, Serpstat, AnyAPI tools) via claude.ai custom connector `https://treg.to/mcp/` | `connected` 2026-12-21 · free $1 credit, no card on file · spent $0.39, $0.61 left |
 | AI citation tracking | none | `unavailable` (manual sample possible) |
 | Web analytics | Cloudflare Web Analytics (beacon on; Bot Fight Mode on since 2026-12-18); Railway HTTP logs (7 days) | `connected` (dashboard, no agent API read here) |
 | Primary evidence repos | Postgres (TRI, ECHO, NRC, LDEQ EDMS listings, inspections, DMR); EPA/LDEQ/NRC sites | `available` (gov sites reachable from Railway and owner's Chrome, not from the cloud sandbox) |
