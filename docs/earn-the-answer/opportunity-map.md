@@ -2,7 +2,7 @@
 
 Canonical decision spine for Earn the Answer. Keep Decision IDs stable. Never delete a row; mark retired decisions `retired` with date and reason.
 
-**Last updated:** 2026-12-21 · **Current stage:** 1.2 done (audit `audits/2026-12-21-coverage.md`; Treg volume `data/2026-12-21-demand.csv`)
+**Last updated:** 2026-12-21 · **Current stage:** 1.3 done (evidence `evidence.md`; audit `audits/2026-12-21-coverage.md`; Treg volume `data/2026-12-21-demand.csv`)
 
 ## Changes since 2026-12-08
 
@@ -51,13 +51,13 @@ Demand column: "LA vol" = Google Ads monthly average, Louisiana, Dec 2025–Nov 
 | D12 | Records for other high-interest stories | 1,4-dioxane pages 98 impr | partial / evidence | E1, E6 · Ready | topic pages · proposed |
 | D13 | Can I download the data? | unknown | missing / authority | U4 · Ready | CSV + Dataset JSON-LD · proposed |
 | D14 | Neutral numbers for "Cancer Alley" | high (hyp.) | partial / none | E1–E3 · Ready | retired 2026-12-08 (owner: no term) |
-| D15 | Is my small water system in violation? | named systems to 880/mo; 13 clicks | partial / discovery | U8 · Needs collection | ECHO SDWA records (noindex) · proposed hub |
-| D16 | What new plant or CO2 well is proposed near me? | LA vol 390/mo (peak 880) | missing / evidence | U7 · Needs collection | proposed |
+| D15 | Is my small water system in violation? | named systems to 880/mo; 13 clicks | partial / discovery | U8 · Ready | water-system hub · proposed |
+| D16 | What new plant or CO2 well is proposed near me? | LA vol 390/mo (peak 880) | missing / evidence | U7 · Ready | proposed |
 | D17 | What is happening at that plant right now? | LA vol ≤10/mo per phrase | missing / evidence | E3, U5 · Needs collection | proposed |
-| D18 | Can I eat the fish / swim here? | unknown | missing / evidence | U9 · Needs collection | proposed |
+| D18 | Can I eat the fish / swim here? | LA vol unknown | missing / evidence | U9 · Ready | proposed |
 | D19 | Can my newsroom or AI tool query these records? | unknown | missing / authority | U4, U6 · Ready | llms.txt / API / MCP · proposed |
 | D20 | Tell me when something new is filed for my plant or parish | unknown | missing / usability | U6 · Ready | alerts / RSS · proposed |
-| D21 | Has this plant had chemical accidents (RMP)? | unknown | missing / evidence | U10 · Needs collection | facility hub section · proposed |
+| D21 | Has this plant had chemical accidents (RMP)? | unknown | missing / evidence | U10 · Needs verification | facility hub section · proposed |
 
 ---
 
@@ -184,7 +184,7 @@ Demand column: "LA vol" = Google Ads monthly average, Louisiana, Dec 2025–Nov 
 - **Audience / market:** households on small community systems (mobile-home parks, rural water districts) · hyper-local, statewide
 - **Demand (source, unit, period):** GSC, Nov 22–Dec 19: 81 ECHO records for water systems, 150 impr, 13 clicks (17.6% of site clicks). Queries "sligo water system" (pos 4), "hammock water system" (pos 9), "ward6water" (pos 6), "magnolia water uoc llc". Market: tapwaterdata.com ranks pos 6 for "cheniere drew water system" (880/mo US, a Louisiana system) and wins named-system queries nationwide (Serpstat via Treg). Autocomplete: "louisiana water system grades", "la water system map".
 - **Owned vs outside:** Owned ECHO SDWA records (`partial`, noindex since PR 47; no per-system hub) · Outside: EPA ECHO/SDWIS, tapwaterdata.com, EWG Tap Water, LDH Water Grade · Visibility: record pages ranked pos 5–9
-- **Gap route & evidence:** `discovery` · Refs: E2, U8 · Recheck: quarterly SDWIS refresh
+- **Gap route & evidence:** `discovery` · Refs: E2, E7, U8 (`Ready`) · Recheck: yearly Water Grade
 - **Home & next action (2.1):** a per-water-system hub (one indexable page per system, records listed on it) · User next step: open the system's own notice or CCR
 - **Audits:** Crawler `untested` · Mobile `untested`
 - **Release & outcome (3.x):** none yet · Decision `pending`
@@ -196,7 +196,7 @@ Demand column: "LA vol" = Google Ads monthly average, Louisiana, Dec 2025–Nov 
 - **Audience / market:** residents near proposed sites, advocates, reporters · local, statewide
 - **Demand:** Google, Louisiana: "carbon capture louisiana" 390/mo avg, 880 in May–Jun 2026; "lng louisiana" 210/mo; "ldeq public notices" 40/mo. Autocomplete adds "projects", "opposition", "moratorium", "legislation".
 - **Owned vs outside:** Owned none (`missing`) · Outside: LDEQ public notices, LDENR Class VI pages, news, EIP PDFs, ProPublica 2024 new-plants map
-- **Gap route & evidence:** `evidence` · U7 (`Needs collection`) · Recheck: weekly public-notice cycle
+- **Gap route & evidence:** `evidence` · U7, E8 (`Ready`) · Recheck: weekly public-notice cycle
 - **Home & next action (2.1):** proposed. Overlaps D11 (permits); 2.1 picks one canonical home.
 - **Release:** none
 
@@ -216,7 +216,7 @@ Demand column: "LA vol" = Google Ads monthly average, Louisiana, Dec 2025–Nov 
 - **Audience / market:** anglers, families · local, statewide
 - **Demand:** `unknown` *(hyp.: "mercury fish advisory <lake>", "can you swim in <bayou>")*
 - **Owned vs outside:** Owned none (`missing`) · Outside: LDEQ advisory PDF, LDH fish-advisory pages, WLF page
-- **Gap route & evidence:** `evidence` · U9 (`Needs collection`) · Rule: show the agency's advisory as written, no causal links to nearby plants
+- **Gap route & evidence:** `evidence` · U9, E9 (`Ready`) · Rule: show the agency's advisory as written, no causal links to nearby plants
 - **Release:** none
 
 ### D19 · Can a newsroom, researcher or AI assistant query these records directly?
@@ -243,6 +243,6 @@ Demand column: "LA vol" = Google Ads monthly average, Louisiana, Dec 2025–Nov 
 - **Audience / market:** residents near a plant, reporters · local, statewide
 - **Demand:** `unknown` *(hyp.: "<plant> accident history", "<plant> explosion", "what chemicals does <plant> store")*
 - **Owned vs outside:** Owned none (`missing`) · Outside: EDGI RMP archive, EPA RMP (restricted reading rooms for some fields)
-- **Gap route & evidence:** `evidence` · U10 (`Needs collection`) · Rule: show only public RMP fields; never the restricted offsite-consequence data
+- **Gap route & evidence:** `evidence` · U10, E10 (`Needs verification`) · Rule: show only public RMP fields; never the restricted offsite-consequence data
 - **Home & next action (2.1):** facility hub "Accident history (EPA RMP)" section (proposed)
 - **Release:** none
