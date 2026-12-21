@@ -2,7 +2,7 @@
 
 Canonical decision spine for Earn the Answer. Keep Decision IDs stable. Never delete a row; mark retired decisions `retired` with date and reason.
 
-**Last updated:** 2026-12-21 · **Current stage:** 1.3 done (evidence `evidence.md`; audit `audits/2026-12-21-coverage.md`; Treg volume `data/2026-12-21-demand.csv`)
+**Last updated:** 2026-12-21 · **Current stage:** Stage 2 done (tree `content-tree.md`; audits `audits/2026-12-21-crawler.md`, `audits/2026-12-21-mobile-user.md`); 1.3 done (evidence `evidence.md`; audit `audits/2026-12-21-coverage.md`; Treg volume `data/2026-12-21-demand.csv`)
 
 ## Changes since 2026-12-08
 

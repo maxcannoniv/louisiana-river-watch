@@ -121,7 +121,7 @@ Traceable sources, verified claims and unique data wedges referenced by `opportu
 | U3 | LDEQ monthly enforcement actions as a searchable table | D10, D5 | LDEQ monthly PDFs (E5) | med |
 | U4 | CSV download per facility / parish / chemical | D13, D1–D4 | DB | low |
 | U5 | What each LDEQ incident report says, linked to its NRC call | D9, D17 | EDMS documents (viewer) | med–high |
-| U6 | Dated archive: every record as it stood each day, with a change log | D19, D20 | collector runs + backups | low |
+| U6 | Dated archive: every record as it stood each day, with a change log | D19, D20 | collector runs + backups (R2 off-site since 2026-12-21) | low |
 | U7 | Proposed-project tracker: permits, CO2 wells, hearing dates | D11, D16 | LDEQ notices, LDENR, EDMS | med |
 | U8 | Per-system drinking-water violation history | D15 | ECHO SDWA, SDWIS | low–med |
 | U9 | Fish and swim advisories as a table by water body | D18 | LDEQ/LDH advisory PDFs | med |
