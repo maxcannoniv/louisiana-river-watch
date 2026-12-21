@@ -48,3 +48,13 @@ Windsor's data ends Dec 19. Query rows leave out anonymized queries, so query to
 | 6 · Validation | Do AI assistants cite the site for D1, D5, D15? | Manual prompt sample (ChatGPT, Perplexity, Claude, Gemini) · free | 10 prompts from the cards | free · ~30 min |
 
 Nothing metered was run.
+
+## Treg run 1 spec (approved 2026-12-21, total cap $5, max $2 per run)
+
+Run in a session that has the Treg connector. First `catalog search` + `catalog get` for each job to confirm the tool ID, inputs and `usd_per_call`; set `max_cost_usd` on every call; stop if the estimate passes $2.
+
+1. **Google volume, 24-month monthly, US and Louisiana** (~50 seeds): plant + town for the top 15 GSC plants (e.g. "linde geismar", "koch methanol st james", "taminco st gabriel", "honeywell baton rouge"); "<parish> parish chemical plants" for 10 parishes; "<chemical> louisiana" for 8 chemicals (ethylene oxide, benzene, chloroprene, 1,4-dioxane, hydrogen sulfide, pyridine, allyl chloride, vinyl chloride); water ("louisiana water grade", "<system> water system" ×5, "boil water advisory louisiana"); projects ("carbon capture louisiana", "class vi well louisiana", "lng louisiana public hearing"); advisories ("louisiana fish advisory mercury", "swimming advisory louisiana"). Save `data/YYYY-MM-DD-demand.csv`.
+2. **AI keyword volume** for the same seeds → AI-to-Google ratio per decision.
+3. **Related keywords / suggestions** for 6 seeds: "louisiana chemical plant", "water system violation louisiana", "louisiana carbon capture well", "louisiana fish advisory", "plant flaring louisiana", "louisiana pollution records". Save `data/YYYY-MM-DD-expansion.csv`.
+4. **Competitor ranked keywords** (Louisiana filter): recallcheck.net, tapwaterdata.com, projects.propublica.org.
+5. **AI answers** (LLM responses), 10 prompts from the D-cards (D1, D3, D5, D8, D15, D16, D21) on 2 platforms; save `data/YYYY-MM-DD-citations.csv` (cited / not cited / accuracy).

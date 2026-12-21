@@ -24,6 +24,7 @@ Traceable sources, verified claims and unique data wedges referenced by `opportu
 | D11, D16 | Proposed projects and hearings | U7 | Needs collection | weekly public notices |
 | D15 | Small water system violations | U8 | Needs collection | quarterly SDWIS |
 | D18 | Fish and swim advisories | U9 | Needs collection | LDEQ/LDH list updates |
+| D21 | Plant accident history | U10 | Needs collection | RMP 5-year resubmissions |
 
 ---
 
@@ -83,6 +84,7 @@ Traceable sources, verified claims and unique data wedges referenced by `opportu
 | U7 | Proposed-project tracker: permits, CO2 wells, hearing dates | D11, D16 | LDEQ notices, LDENR, EDMS | med |
 | U8 | Per-system drinking-water violation history | D15 | ECHO SDWA, SDWIS | low–med |
 | U9 | Fish and swim advisories as a table by water body | D18 | LDEQ/LDH advisory PDFs | med |
+| U10 | RMP accident history and covered chemicals per plant | D21 | EPA RMP data; EDGI archive | med |
 
 ### U1 · River-fed drinking water systems
 - **Why competitors don't have it:** utilities publish their own reports; nobody lists which systems draw from the river within these 11 parishes next to the release records
@@ -134,6 +136,12 @@ Traceable sources, verified claims and unique data wedges referenced by `opportu
 - **Why competitors don't have it:** published as a PDF table (LDEQ list dated 2025-06-13) and an LDH page; not searchable by water body.
 - **User artifact to ship:** table by water body and parish: advisory type, species, who should limit, issue date, link to the agency text.
 - **Smallest validation step:** parse the June 2025 PDF; check row count against LDH's list.
+
+### U10 · RMP accident history per plant
+- **Why competitors don't have it:** EPA's RMP data is hard to get (some of it only in reading rooms); EDGI archives it but does not join it to TRI, ECHO, NRC or LDEQ records.
+- **Candidate primary records:** RMP facility records (5-year accident history, covered chemicals, NAICS) via EDGI's archive or an EPA FOIA'd extract.
+- **User artifact to ship:** a facility hub section: accidents by date as listed, chemicals involved, reported injuries/evacuations as listed, link to the source.
+- **Smallest validation step:** match 10 Louisiana TRI plants to RMP IDs; confirm which fields are public and how current the archive is.
 
 ---
 

@@ -2,7 +2,7 @@
 
 Canonical decision spine for Earn the Answer. Keep Decision IDs stable. Never delete a row; mark retired decisions `retired` with date and reason.
 
-**Last updated:** 2026-12-21 · **Current stage:** 1.1 (second run)
+**Last updated:** 2026-12-21 · **Current stage:** 1.2 (second run; audit `audits/2026-12-21-coverage.md`)
 
 ## Changes since 2026-12-08
 
@@ -37,11 +37,11 @@ Search Console impressions below are this site's own visibility (Google, US+worl
 
 | ID | User decision | Demand signal (GSC 28d) | Coverage / Route | Evidence & readiness | Destination & status |
 | --- | --- | --- | --- | --- | --- |
-| D1 | Dow Hahnville 1,4-dioxane: how much? | 55 impr · 4 clicks | complete / discovery | E1 · Ready | /dow-hahnville-1-4-dioxane · existing |
+| D1 | Dow Hahnville 1,4-dioxane: how much? | 55 impr · 4 clicks | partial / evidence | E1 · Ready | /dow-hahnville-1-4-dioxane · existing |
 | D2 | What's reported near my ZIP? | ~0 | partial / usability | E1–E3 · Ready | /near · live |
 | D3 | What's reported in my parish? | 46 impr (11 parishes) | complete / authority | E1–E3 · Ready | /parishes/{slug} · live |
-| D4 | Who releases chemical X here? | 141 impr · pos 12 | partial / evidence | E1, E6 · Ready | /chemicals/{slug} · live |
-| D5 | Has facility X faced enforcement? | 987 impr (ECHO records) | partial / discovery | E2, E4 · Ready | /facilities/{id} · records noindex |
+| D4 | Who releases chemical X here? | 141 impr · pos 12 | partial / authority | E1, E6 · Ready | /chemicals/{slug} · live |
+| D5 | Has facility X faced enforcement? | 749 hub impr · 2 clicks | partial / usability | E2, E4 · Ready | /facilities/{id} · records noindex |
 | D6 | What did NRC report on a date? | 152 impr | partial / discovery | E3 · Ready | records noindex since Dec 21 |
 | D7 | What do TRI/ECHO/NRC terms mean? | ~0 | complete / none | E1–E3 · Ready | /glossary · live |
 | D8 | Does my tap water come from the river below these plants? | unknown | missing / evidence | U1 · Needs collection | new /drinking-water · proposed |
@@ -57,6 +57,7 @@ Search Console impressions below are this site's own visibility (Google, US+worl
 | D18 | Can I eat the fish / swim here? | unknown | missing / evidence | U9 · Needs collection | proposed |
 | D19 | Can my newsroom or AI tool query these records? | unknown | missing / authority | U4, U6 · Ready | llms.txt / API / MCP · proposed |
 | D20 | Tell me when something new is filed for my plant or parish | unknown | missing / usability | U6 · Ready | alerts / RSS · proposed |
+| D21 | Has this plant had chemical accidents (RMP)? | unknown | missing / evidence | U10 · Needs collection | facility hub section · proposed |
 
 ---
 
@@ -71,6 +72,7 @@ Search Console impressions below are this site's own visibility (Google, US+worl
 - **Home & next action (2.1):** existing page · Entry: home "Dow" nav, region page · Next: open 2024 TRI record / ECHO report
 - **Audits (2.2 / 2.3):** Crawler `pass` (200, self-canonical, Article+FAQPage, title 80 chars) · Mobile user `complete` (answer + figure above fold)
 - **Release & outcome (3.x):** W1 (sitemap) helps crawl budget · Decision `pending`
+- **2026-12-21 (1.2):** now `partial`: the timeline stops before Dow's tap-water testing offer, the Yale tests and the parish's independent testing (Dec 9–11). Evidence question in the audit.
 - **2026-12-21:** GSC 28d 55 impr, 4 clicks, pos 13.3; region page 43 impr, 4 clicks, pos 7.8. Topic pages are the only pages with steady clicks per impression. Queries "dow st charles" (pos 45–60) and "union carbide taft la" (pos 8.8) land on the facility page, not the topic page.
 
 ### D2 · What has been reported near my ZIP code?
@@ -111,6 +113,7 @@ Search Console impressions below are this site's own visibility (Google, US+worl
 - **Gap route & evidence:** `evidence` · E2, E4 (U2 unlocks it)
 - **Home & next action (2.1):** facility page gains an "LDEQ documents" section (W4, live via PR 15)
 - **2026-12-21:** GSC: 185 facility hubs had 749 impr but 2 clicks at avg pos 18; ECHO record pages had 987 impr, 24 clicks, pos 10.9 and are now noindex (PR 47). Dominant query shape is plant name + town ("linde geismar plant" pos 7, "taminco us llc" pos 22, "honeywell baton rouge plant" pos 69). The facility hub must now win these alone.
+- **2026-12-21 (1.2):** route `usability`. The hub lacks what the plant makes, its NRC reports and an LDEQ document filter; near-duplicate chemical names and mismatched "2026 so far" dates look like errors. See audit.
 - **Audits:** Crawler `warn` (titles to 113 chars, no JSON-LD) · Mobile `complete`
 
 ### D6 · What did a report to the National Response Center say for a date and place?
@@ -184,6 +187,7 @@ Search Console impressions below are this site's own visibility (Google, US+worl
 - **Home & next action (2.1):** a per-water-system hub (one indexable page per system, records listed on it) · User next step: open the system's own notice or CCR
 - **Audits:** Crawler `untested` · Mobile `untested`
 - **Release & outcome (3.x):** none yet · Decision `pending`
+- **2026-12-21 (1.2):** only ~310 site hubs are in the sitemap (formal-action sites); SDWA-only systems such as Southgate MHP likely have no indexable hub. LDH posts each system's CCR and Water Grade at predictable URLs (by parish and PWSID).
 
 ### D16 · What new plant, LNG terminal or CO2 injection well is proposed near me, and when is the hearing?
 - **Origin:** `whitespace` *(discovered via: news SERP 2026: Ascension carbon-capture hearing (WAFB, Apr 2026), Plaquemines LNG expansion, Entergy gas plant hearing (Nov 2026), EIP Louisiana CCS project list)*
@@ -231,3 +235,13 @@ Search Console impressions below are this site's own visibility (Google, US+worl
 - **Owned vs outside:** Owned none (`missing`) · Outside: EPA ECHO has no simple alerts for the public; LDEQ EDMS has none
 - **Gap route & evidence:** `usability` · U6 (`Ready`: daily collector already sees every new record)
 - **Release:** none · Editorial: alerts restate record fields only
+
+### D21 · Has this plant had chemical accidents, and what hazardous chemicals does it keep on site?
+- **Origin:** `whitespace` *(discovered via: 1.2 results for plant names; EDGI's archived EPA Risk Management Plan pages rank for "linde geismar plant")*
+- **Theme & vehicle:** Plant look-up · `core`
+- **Audience / market:** residents near a plant, reporters · local, statewide
+- **Demand:** `unknown` *(hyp.: "<plant> accident history", "<plant> explosion", "what chemicals does <plant> store")*
+- **Owned vs outside:** Owned none (`missing`) · Outside: EDGI RMP archive, EPA RMP (restricted reading rooms for some fields)
+- **Gap route & evidence:** `evidence` · U10 (`Needs collection`) · Rule: show only public RMP fields; never the restricted offsite-consequence data
+- **Home & next action (2.1):** facility hub "Accident history (EPA RMP)" section (proposed)
+- **Release:** none
