@@ -244,6 +244,7 @@ ul.know{list-style:none;padding:0;margin:0;max-width:46em}ul.know li{padding:10p
 .godeep{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:0 32px;border-top:1px solid var(--line);list-style:none;padding:0;margin:0;max-width:none}
 .godeep li{padding:11px 0;border-bottom:1px solid var(--line)}.godeep a{text-decoration:none}.godeep a:hover{text-decoration:underline}.godeep span{display:block;font:.82rem/1.45 var(--sans);color:var(--muted)}
 .inshort{font-size:1.2rem;line-height:1.5;color:var(--ink2);max-width:36em}.inshort p{margin:0 0 .6em}
+.lastyear{border:1px solid var(--rule);border-radius:6px;padding:12px 16px;margin:14px 0 22px;max-width:40em}.lastyear h2{margin:0 0 4px;font-size:1.1rem}.lastyear ul{margin:6px 0 8px;padding-left:1.2em}.lastyear .sub{margin:0}
 details.deep{border-top:1px solid var(--line);padding:14px 0;margin:0 0 18px;max-width:none}details.deep>summary{cursor:pointer;font:1.15rem var(--serif);font-style:italic;list-style-position:outside}details.deep[open]>summary{margin-bottom:12px}.panel>details.deep{border-top:0;padding-top:0;margin-bottom:0}details.deep>summary{font-size:1.45rem}
 @media (max-width:860px){.hgrid{grid-template-columns:minmax(0,1fr)}.htext{padding-top:0}.basics{grid-template-columns:minmax(0,1fr)}.bx{padding-bottom:6px;border-bottom:1px solid var(--line)}.bx:last-child{border-bottom:0}}`;
 
@@ -401,6 +402,26 @@ function facilityNames(d: any, ldeq: { ais?: { name: string }[] }, shown: string
   for (const a of ldeq?.ais || []) add(a.name, "LDEQ");
   return out.slice(0, 6);
 }
+// "In the last 12 months" box (Earn the Answer W15): what government records list for this facility recently, so a
+// visitor who searched the plant's name sees at once whether anything was filed lately. Counts only; each list is below.
+function lastYearBox(echo: any[], insp: any[], ldeq: { ais: any[]; docs: any[] }, pslug: string, hasFrs: boolean) {
+  const since = new Date(Date.now() - 365 * 864e5);
+  const recent = (d: any) => d && new Date(d) >= since;
+  const e = echo.filter(a => recent(a.action_date)), ef = e.filter(a => a.kind === "formal").length;
+  const ins = insp.filter(r => recent(r.insp_date));
+  const docs = (ldeq.docs || []).filter((r: any) => recent(r.document_date));
+  const atLeast = docs.length && docs.length === (ldeq.docs || []).length && docs.length >= 60 ? "at least " : "";
+  const types = [...new Set(docs.map((r: any) => String(r.document_subtype || r.document_type || "").trim()).filter(Boolean))].slice(0, 4).map(t => softCase(t).toLowerCase());
+  const newest = (xs: any[], k: string) => xs.length ? fmtDate(xs.map(x => new Date(x[k])).sort((a, b) => +b - +a)[0]) : "";
+  const rows = [
+    hasFrs ? `<li><b>${plural(e.length, "EPA ECHO enforcement listing", "EPA ECHO enforcement listings")}</b>${e.length ? ` (${plural(ef, "formal action", "formal actions")}, ${plural(e.length - ef, "notice", "notices")}; newest ${newest(e, "action_date")})` : ""}</li>` : "",
+    hasFrs ? `<li><b>${plural(ins.length, "inspection", "inspections")}</b> listed in ECHO${ins.length ? ` (newest ${newest(ins, "insp_date")})` : ""}</li>` : "",
+    ldeq.ais?.length ? `<li><b>${atLeast}${plural(docs.length, "LDEQ document", "LDEQ documents")}</b>${docs.length ? ` (${esc(types.join(", "))}; newest ${newest(docs, "document_date")})` : ""}</li>` : "",
+  ].filter(Boolean);
+  if (!rows.length) return "";
+  return `<div class="lastyear"><h2>In the last 12 months</h2><p class="sub">Since ${fmtDate(since)}, government records list for this facility:</p><ul>${rows.join("")}</ul>
+    <p class="note">Calls to the National Response Center are not tied to a facility in its data; see ${pslug ? `<a href="/records?source=nrc&amp;parish=${esc(pslug)}">recent reports for this parish</a>` : "the parish page"}. A listing records an agency step or a filing, not a finding.</p></div>`;
+}
 export async function facilityPage(trifd: string, reqPath: string, loaded?: Loaded): Promise<{ redirect?: string; html?: string } | null> {
   const d = await db.facility(trifd); if (!d) return null;
   const fm = await db.facilityMeasures(trifd, d.info.frs_id || null);
@@ -432,7 +453,7 @@ export async function facilityPage(trifd: string, reqPath: string, loaded?: Load
   const body = `<style>${BASICS_CSS}</style><div class="crumb"><a href="/facilities">Facilities</a> › ${pslug ? `<a href="/parishes/${pslug}">${esc(parish)}</a>` : esc(parish)}</div>
   <h1>${esc(name)}</h1>
   <p class="where">${street ? `${esc(street)}, ` : ""}${twn ? `${esc(twn)}, ` : ""}${esc(parish)}, Louisiana${i.parent_co ? `. Parent company listed: ${esc(softCase(i.parent_co))}` : ""}${i.sector ? `. Industry (TRI): ${esc(i.sector)}` : ""}</p>
-  ${aka.length ? `<p class="note aka">Also listed in government records as: ${aka.map(a => `${esc(a.name)} <span class="src">(${esc(a.src)})</span>`).join("; ")}</p>` : ""}${inShort}
+  ${aka.length ? `<p class="note aka">Also listed in government records as: ${aka.map(a => `${esc(a.name)} <span class="src">(${esc(a.src)})</span>`).join("; ")}</p>` : ""}${lastYearBox(echo, insp as any[], ldeq as any, pslug, !!i.frs_id)}${inShort}
   ${chartPanel({ kicker: "Toxics Release Inventory", title: "Reported releases to air and water, by year", sub: "All chemicals reported in pounds, summed (chemicals reported in grams are not included). A dash means no TRI forms that year. These are the facility's own reported figures, compiled by EPA; changes can reflect production, estimation method or reporting.", pts: total, unit: "lb", side: [...compare(total, n => lb(n), "Reported"), { k: "Enforcement listings in ECHO", v: `${formal.length} formal`, d: `${echo.length - formal.length} notice${echo.length - formal.length === 1 ? "" : "s"}; ${fmtMoney(pen)} in penalties listed` }] })}
   ${panel({ id: "measures", kicker: "Year by year", title: "Every measure for this facility, in charts", sub: `The same measures as on <a href="/numbers#measures">the numbers in detail</a>, for this facility's TRI forms${i.frs_id ? " and its ECHO listings (FRS ID " + esc(i.frs_id) + ")" : ""}.`, body: measuresTable({ tri: fm.tri, nrc: [], echo: fm.echo, insp: fm.insp, dmr: fm.dmr }, { facility: true, hasEcho: !!i.frs_id, hasDmr: fm.hasDmr }) })}
   ${panel({ kicker: "By chemical", title: "Chemicals this facility reported", sub: `Largest first, by air and water releases over ${lo}–${hi}. The small chart shows each year; a flat gray mark means no form that year.`, body: `<ol class="rlist">${chemRows}</ol>${chems.length > 12 ? `<details class="tv"><summary>All ${chems.length} chemicals</summary><ul>${chems.slice(12).map(c => { const l = (c.hist as any[]).at(-1); return `<li><a href="${esc(recordPath("tri", l.doc, [softCase(i.facility_name), c.chemical, String(l.year)]))}">${esc(c.chemical)}</a></li>`; }).join("")}</ul></details>` : ""}` })}
