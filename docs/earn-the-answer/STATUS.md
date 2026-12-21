@@ -29,15 +29,15 @@ Run 1 (2026-12-08): all of Stage 1–2 and 3.1A done; W1–W4 shipped.
 - [x] Keep weekly backups for good (U6): R2 bucket `river-watch-backups` + collector S3_* vars set 2026-12-21; bucket copies are never pruned (no code change)
 - [x] Dow-page tap-water testing line (E11): PR 50, approved 2026-12-21
 - [x] Stage 2 (approved 2026-12-21)
-- [ ] Go ahead with 3.1A: W13 `/sites/` index gate (5,114 → ~920 indexed), W14 chemical-page Dataset JSON-LD, W15 facility "This year" box + plain-words product line
+- [x] 3.1A approved 2026-12-21, in PR 51: W13 `/sites/` index gate (5,114 → ~1,800 indexed), W14 chemical-page Dataset JSON-LD, W15 facility "This year" box + plain-words product line
 - [ ] Optional: verify louisianariverwatch.com in Bing Webmaster (free; unlocks Bing data and its keyword tool)
 - [ ] Carried over from run 1, still open: W7 drinking-water wording, W5 CSV downloads, W12 llms.txt
 
 ## Ready to Ship
 
-- W13 · D5, D15 · `/sites/` index gate (≥2 formal actions or any penalty) · see `audits/2026-12-21-crawler.md`
-- W14 · D4 · Dataset JSON-LD on chemical pages
-- W15 · D5, D17 · facility "This year" box + what the plant makes · see `audits/2026-12-21-mobile-user.md`
+- W13 · D5, D15 · `/sites/` index gate (≥2 formal, any penalty, or ≥10 listings) · PR 51 · see `audits/2026-12-21-crawler.md`
+- W14 · D4 · Dataset JSON-LD on chemical pages · PR 51
+- W15 · D5, D17 · facility "In the last 12 months" box · PR 51 (product line dropped: no product data) · see `audits/2026-12-21-mobile-user.md`
 - Next after these: `/water-systems` (D15), `/proposed` (D16), `/fish-advisories` (D18) per `content-tree.md`
 
 ## Live & Awaiting Review
@@ -60,6 +60,6 @@ Run 1 (2026-12-08): all of Stage 1–2 and 3.1A done; W1–W4 shipped.
 | 2026-12-21 | Demand (Treg) | `data/2026-12-21-demand.csv` | plant names 10–1,600/mo LA; carbon capture 390; topics ≤20 |
 | 2026-12-21 | Coverage | `audits/2026-12-21-coverage.md` | 15 decisions checked; AI answers unmeasured; new D21 (RMP) |
 | 2026-12-21 | Demand + GSC | `data/2026-12-21-demand-plan.md`, `data/2026-12-21-gsc-pages.csv` | 4,527 impr, 74 clicks; 75% of impr on now-noindexed records; 6 new decisions |
-| 2026-12-21 | Content tree | `content-tree.md` | statewide tree; URL budget 6,012 → ~2,100; `/sites/` gate; 3 new hubs |
+| 2026-12-21 | Content tree | `content-tree.md` | statewide tree; URL budget 6,012 → ~2,900; `/sites/` gate; 3 new hubs |
 | 2026-12-21 | Crawler | `audits/2026-12-21-crawler.md`, `audits/2026-12-21-urls.csv` | 80/80 OK; records noindex verified; `/sites/` 5,114 thin (37% no formal action) |
 | 2026-12-21 | Mobile UX | `audits/2026-12-21-mobile-user.md` | no sideways scroll; facility first screen lacks "what it makes" and "this year" |

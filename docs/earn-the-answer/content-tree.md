@@ -2,7 +2,7 @@
 
 Target-state **Trunk → Hub → Page** architecture for River Watch, statewide (64 parishes), built from `opportunity-map.md` (run 2, 2026-12-21) and `evidence.md`. It replaces the 2026-12-08 tree, which covered 11 parishes.
 
-**Last updated:** `2026-12-21` · **Target indexable URL budget (quality floor):** `6,012 → ~2,100` (live sitemap on 2026-12-21: 15 top-level, 64 parishes, 529 facilities, 290 chemicals, 5,114 `/sites/`)
+**Last updated:** `2026-12-21` · **Target indexable URL budget (quality floor):** `6,012 → ~2,900` (live sitemap on 2026-12-21: 15 top-level, 64 parishes, 529 facilities, 290 chemicals, 5,114 `/sites/`)
 **Excluded off-domain:** "Cancer Alley" corridor framing (D14, retired; owner: no term); health or safety verdicts of any kind; rankings of plants.
 
 ---
@@ -16,7 +16,7 @@ The live folders keep their names. Record pages (`/records/*`, `/facilities/{id}
 | Facilities | `/facilities/{trifd}-{slug}` | 529 | What this plant is, makes, released, and was cited for; what happened lately | E1–E4, U2, U5, U10 |
 | Parishes | `/parishes/{slug}` | 64 | Everything reported in my parish, with links into each hub | E1–E3, U7 |
 | Chemicals | `/chemicals/{slug}` | 290 | Who reports releasing this chemical in Louisiana | E1, E6 |
-| Sites (ECHO-only) | `/sites/{registryId}-{slug}` | ~920 (gated, from 5,114) | Enforcement history for a regulated place that files no TRI | E2 |
+| Sites (ECHO-only) | `/sites/{registryId}-{slug}` | ~1,800 (gated, from 5,114) | Enforcement history for a regulated place that files no TRI | E2 |
 | Water systems | `/water-systems/{pwsid}-{slug}` | ~300 (gated, proposed) | My water system's grade, violations and its own report | E7, U8 |
 | Proposed projects | `/proposed` | 1 (proposed) | New plants, permits and CO2 wells near me, with dates | E8, U7 |
 | Fish advisories | `/fish-advisories` | 1 (proposed) | Can I eat the fish from this water body | E9, U9 |
@@ -51,7 +51,7 @@ The live folders keep their names. Record pages (`/records/*`, `/facilities/{id}
 | What's proposed near me | `/proposed` | Parish pages show their own rows | Separate per-parish proposal URLs |
 | "Is it safe?" | Nobody | Link the agency's own report | State a safety verdict |
 
-- **`/sites/` index gate:** indexable only with **≥2 formal enforcement actions since 2018, or any penalty**. The rest stay live as `noindex,follow` and out of the sitemap. A sample of 200 on 2026-12-21: 37% have 0 formal actions, 45% have 1, 18% have 2+ (so about 920 of 5,114 pass). Hysteresis: a page leaves the index only after failing the gate on 2 monthly checks.
+- **`/sites/` index gate:** indexable only with **≥2 formal enforcement actions, any penalty, or ≥10 listings of any kind** (keeps small water systems with long runs of notices, like Southgate MHP). The rest stay live as `noindex,follow` and out of the sitemap. A sample of 200 on 2026-12-21: 37% have 0 formal actions, 45% have 1, 18% have 2+; with penalties and the 10-listing rule, 71 of 200 pass (about 1,800 of 5,114). Hysteresis: a page leaves the index only after failing the gate on 2 monthly checks.
 - **Water-system gate:** indexable when the system has an LDH Water Grade **and** (a D or F grade, or ≥1 ECHO SDWA violation in 3 years). Everything else is in the `/water-systems` list without its own URL.
 - **Public vs. gated:** there's no gate. Everything stays public and crawlable. JSON-LD only marks up numbers that are visible on the page.
 
