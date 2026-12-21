@@ -1,44 +1,42 @@
 # Earn the Answer · Status Dashboard
 
 **Project:** Louisiana River Watch · **Domain:** https://louisianariverwatch.com  
-**Last updated:** 2026-12-08 · **Active stage:** 3.2A (W1 live; W2–W4 in PR #15)
+**Last updated:** 2026-12-21 · **Active stage:** 1.1 (second run, after the statewide expansion and the Dec 18 Google drop)
 
-Stage 1 (1.1 ✓ · 1.2 ✓ · 1.3 ✓) → Stage 2 (2.1 ✓ · 2.2 ✓ · 2.3 ✓) → Stage 3 (3.1A ✓ · 3.2A ⏳ · 3.2B)
+Run 2: Stage 1 (1.1 ✓ · 1.2 ⏳ · 1.3) → Stage 2 (2.1 · 2.2 · 2.3) → Stage 3 (3.1A · 3.2A · 3.2B)  
+Run 1 (2026-12-08): all of Stage 1–2 and 3.1A done; W1–W4 shipped.
 
 ## Top Priorities Right Now
 
-1. **D6 · NRC record pages** — W1 live 2026-12-08; 20/20 sampled sitemap NRC URLs now 200 · *Next:* Day +14 review 2026-12-22
-2. **D5/D9 · LDEQ documents on facility pages** — 473k listings already collected, none on the site · *Next:* W4
-3. **D1 · Dow page** — complete, but indexing unknown · *Next:* owner checks Search Console URL Inspection
-4. **D3–D6 titles** — most titles 61–146 chars, figure gets cut off · *Next:* owner OKs title pattern (W3)
+1. **D5 · Plant look-up on facility hubs** — hubs now carry plant-name queries alone; they had 749 impr but 2 clicks at pos 18 · *Next:* 1.2 coverage audit of the hub template
+2. **D15 · Small water system violations** — 17.6% of clicks came from two mobile-home-park water systems, on pages now noindexed · *Next:* 1.2 sizes it; 2.1 decides on a per-system hub
+3. **D1 / D12 · Topic pages** — the only pages with steady clicks (8 of 98 impr) · *Next:* pick the next story topic in 1.2
+4. **Recovery check** — re-pull Search Console ~Jan 5 for Dec 22 – Jan 4
 
 ## Top Net-New Growth Bets (Whitespace & Unique Sources)
 
-1. **D9 · LDEQ document listings per facility** — data in DB, not crawlable anywhere else · *Unique source:* U2
-2. **D8 · River-fed drinking water systems** — the question the Dow page says it has not answered · *Unique source:* U1
-3. **D10 · LDEQ monthly enforcement table** — only monthly PDFs exist today · *Unique source:* U3
-4. **D13 · CSV downloads** — gives reporters and AI assistants a citable dataset · *Unique source:* U4
+1. **D17 (`whitespace`) · What is happening at that plant right now** — incident pages that join NRC calls to LDEQ incident reports · *Unique source:* U5
+2. **D16 (`whitespace`) · Proposed plants, LNG and CO2 wells near me, with hearing dates** · *Unique source:* U7
+3. **D20 / D19 (`whitespace`) · Alerts and AI/newsroom access** — an owned audience and dated archive a new scraper can't backfill · *Unique source:* U6
+4. **D18 (`whitespace`) · Fish and swim advisories by water body** · *Unique source:* U9
 
 ## Decisions / Approvals Needed From Owner
 
-- [x] Merge W1 PR (merged 2026-12-08)
-- [x] Title pattern (W3): owner said go with the recommendation, conservative
-- [ ] Merge PR #15 (W2 source line, W3 titles, W4 LDEQ documents)
-- [ ] Wording for a drinking-water page that lists systems and links their reports (W7)
-- [x] "Cancer Alley" corridor page (W11): not pursued, owner prefers not to use the term
-- [ ] Share Search Console data (export or access) so demand cells stop being `unknown`
-- [ ] Optional: approve ~$1 of keyword/AI-volume lookups (no tool connected yet)
+- [ ] Go ahead with Step 1.2 using free sources (Search Console, autocomplete, Reddit, manual AI prompt sample)
+- [ ] Optional: approve ~$1 of keyword + AI-volume lookups (needs a Treg or DataForSEO account; none connected)
+- [ ] Optional: verify louisianariverwatch.com in Bing Webmaster (free; unlocks Bing data and its keyword tool)
+- [ ] Carried over from run 1, still open: W7 drinking-water wording, W5 CSV downloads, W12 llms.txt
 
 ## Ready to Ship
 
-- PR #15: W2 Dow source line · W3 short titles · W4 LDEQ documents
-- Next: W5 CSV downloads · W6 parish near summary · W12 llms.txt · W7 drinking water (needs SDWIS pull)
+- *(none new; run 1 backlog in `releases/2026-12-08-backlog.md`)*
 
 ## Live & Awaiting Review
 
 | Work ID | Decision(s) | Live URL | Launch date | Review date | Primary metric |
 | --- | --- | --- | --- | --- | --- |
-| W1 | D6, D2 | /sitemap.xml | 2026-12-08 | 2026-12-22 | GSC "Page with redirect" count |
+| W1 | D6, D2 | /sitemap.xml | 2026-12-08 | 2026-12-22 | superseded by PR 47 (records noindex) |
+| PR 47 | D3–D6 | /sitemap-pages.xml | 2026-12-21 | 2027-01-05 | GSC impressions on hub pages |
 
 ## Audit & Data History (Dated Snapshots)
 
@@ -48,3 +46,5 @@ Stage 1 (1.1 ✓ · 1.2 ✓ · 1.3 ✓) → Stage 2 (2.1 ✓ · 2.2 ✓ · 2.3 �
 | 2026-12-08 | Coverage | `audits/2026-12-08-coverage.md` | 4 complete, 5 partial, 5 missing of 14 decisions |
 | 2026-12-08 | Crawler | `audits/2026-12-08-crawler.md` | 3,629 sitemap URLs redirect; long titles template-wide |
 | 2026-12-08 | Mobile UX | `audits/2026-12-08-mobile-user.md` | 4 complete, 1 partial, 1 blocked; no sideways scroll |
+| 2026-12-11 | GSC | `data/2026-12-11-gsc-snapshot.md` | 382 impr, 24 clicks; plant + town queries |
+| 2026-12-21 | Demand + GSC | `data/2026-12-21-demand-plan.md`, `data/2026-12-21-gsc-pages.csv` | 4,527 impr, 74 clicks; 75% of impr on now-noindexed records; 6 new decisions |

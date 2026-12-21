@@ -1,0 +1,50 @@
+# Demand Research · 2026-12-21
+
+Second Step 1.1 run. First run: `2026-12-08-demand-plan.md` (no demand data then).
+
+## Changes since 2026-12-08
+
+- Search Console is now readable through Windsor (Google, property `https://louisianariverwatch.com/`). Raw page rows: `2026-12-21-gsc-pages.csv`.
+- Site went statewide (64 parishes) and lost ~95% of Google impressions on Dec 18. Since Dec 21 (PR 47) only hub pages are indexable.
+
+## Search Console, Nov 22 – Dec 19, 2026 (Google web search, all countries)
+
+Windsor's data ends Dec 19. Query rows leave out anonymized queries, so query totals are lower than page totals.
+
+**Totals by page:** 74 clicks · 4,527 impressions · 2,446 pages with impressions.
+
+| Page type | Pages | Impressions | Clicks | Avg pos |
+| --- | --- | --- | --- | --- |
+| TRI record (now noindex) | 1,532 | 2,266 | 24 | 14.7 |
+| ECHO record (now noindex) | 511 | 987 | 24 | 10.9 |
+| Facility hub | 185 | 749 | 2 | 18.0 |
+| NRC record (now noindex) | 140 | 152 | 1 | 16.2 |
+| Chemical hub | 58 | 141 | 1 | 12.4 |
+| Topic pages (Dow, 1,4-dioxane) | 2 | 98 | 8 | 10.9 |
+| Parish hub | 11 | 46 | 1 | 14.5 |
+| Other hubs (/, /about, /contact, /records, indexes) | 7 | 88 | 13 | — |
+
+**Daily:** 200–490 impressions a day Dec 9–17, then 20 (Dec 18) and 11 (Dec 19).
+
+### What the queries say (284 query rows)
+
+- **Plant name + town is the main shape** (most rows): "linde geismar plant" (pos 7), "union carbide taft la" (8.8), "totalenergies carville" (8.8), "taminco us llc" (22), "koch methanol st james" (49), "honeywell baton rouge plant" (69). One to 17 impressions each.
+- **Small water systems:** "sligo water system" (pos 4), "hammock water system" (9), "ward6water" (6). ECHO record pages for two mobile-home-park water systems took 11 of 74 clicks → new decision D15.
+- **Chemical hazard first:** "pyridine hazards" (3.7), "cyclohexanol hazards" (25.5), "boron trifluoride release" (7), "ethylene oxide release" (15).
+- **NRC by place:** "coast guard mobile facility plaquemines parish" (9 impr) and similar for six parishes.
+- **Asbestos exposure + plant or town:** ~35 rows ("geismar louisiana asbestos exposure", "dow chemical plant asbestos exposure"). Parked `leave-alone`.
+- **Off-topic businesses** pulled in by statewide ECHO sites: seafood docks, a collision center, ready-mix concrete. Worth checking in 1.2 whether these hubs dilute the site.
+- **Market/trade queries** ("us allyl chloride market"). `leave-alone`.
+
+## Ranked tool plan
+
+| Priority | Question resolved | Tool & status | First input | Est. cost / prereq |
+| --- | --- | --- | --- | --- |
+| 1 · Validation | Do hub pages recover after PR 47? | GSC via Windsor · connected | Same pulls, Dec 22 – Jan 4 | free · run ~Jan 5 |
+| 2 · Expansion | What do people ask about water systems, proposed plants, flares, fish advisories? | Autocomplete, People Also Ask, Reddit (r/Louisiana, r/batonrouge, r/NewOrleans, r/lakecharles) · free | Seeds in D15–D18 cards | free · ~45 min |
+| 3 · Expansion | Which words does Bing show for the site and its rivals? | Bing Webmaster keyword research · LRW not verified in Bing | Verify LRW, then seeds from D3, D5, D15 | free · owner verifies the site in Bing |
+| 4 · Validation | Monthly Google volume (US + Louisiana, 24 months) and AI volume for ~50 seeds across D1–D20 | DataForSEO via Treg · not connected | ~50 seeds from the cards | ~$0.50–1.00 · owner approval + account |
+| 5 · Expansion | Which queries do template rivals rank for that we miss? | DataForSEO Labs `ranked_keywords` · not connected | recallcheck.net, tapwaterdata.com, ewg.org/tapwater, Louisiana filter | ~$0.30 · owner approval |
+| 6 · Validation | Do AI assistants cite the site for D1, D5, D15? | Manual prompt sample (ChatGPT, Perplexity, Claude, Gemini) · free | 10 prompts from the cards | free · ~30 min |
+
+Nothing metered was run.
