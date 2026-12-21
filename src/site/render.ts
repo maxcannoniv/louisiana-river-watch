@@ -24,7 +24,14 @@ export const BEACON = CF_BEACON ? `<script>(()=>{const k='lrw_notrack';try{const
 export const INDEX_TOPICS = INDEXING || Bun.env.INDEXING === "topics";
 export const TOPIC_PATHS = ["/dow-hahnville-1-4-dioxane", "/1-4-dioxane-louisiana-river-parishes"];
 export const TOPIC_RECORD_PREFIXES = ["/records/tri/1324222834780"]; // Union Carbide St. Charles, 1,4-dioxane, TRI 2024
-export const indexable = (path: string) => INDEXING || (INDEX_TOPICS && (TOPIC_PATHS.includes(path) || TOPIC_RECORD_PREFIXES.some(x => path.startsWith(x))));
+// Single-record pages (one TRI facility+chemical, one ECHO action, one NRC report) stay out of Google unless
+// INDEX_RECORDS=on: after Google cut the site's search impressions by 95% on Dec 18, 2026, only the hub pages
+// (home, topics, facilities, sites, parishes, chemicals, guides) are offered for indexing. Set INDEX_RECORDS=on to undo.
+export const INDEX_RECORDS = Bun.env.INDEX_RECORDS === "on";
+export const isRecordPage = (path: string) => /^\/records\/(tri|echo|nrc)\//.test(path) || /^\/facilities\/[^/]+\/[^/]+$/.test(path);
+export const indexable = (path: string) => (INDEXING && (INDEX_RECORDS || !isRecordPage(path))) || (INDEX_TOPICS && (TOPIC_PATHS.includes(path) || TOPIC_RECORD_PREFIXES.some(x => path.startsWith(x))));
+// Hidden record pages still pass links on to the hub pages they point at.
+export const robotsFor = (path: string) => indexable(path) ? "index,follow,max-snippet:-1" : INDEXING && isRecordPage(path) ? "noindex,follow" : "noindex,nofollow";
 
 export const SOURCE_LABEL: Record<string, string> = { tri: "EPA TRI", echo: "EPA ECHO", nrc: "NRC" };
 const RECORD_TYPE: Record<string, string> = {
@@ -214,7 +221,7 @@ export function recordTitle(r: FeedRow, twn = ""): string {
   return clip(`NRC report near ${near}, ${fmtDate(r.d)}`, TITLE_MAX);
 }
 export function page(o: { title: string; description?: string; path: string; body: string; jsonld?: object | object[]; fullTitle?: boolean; hero?: string; shortTitle?: string }) {
-  const robots = indexable(o.path) ? "index,follow,max-snippet:-1" : "noindex,nofollow";
+  const robots = robotsFor(o.path);
   const on = (h: string) => (h === "/" ? o.path === "/" : o.path === h || o.path.startsWith(h + "/") || (h === "/reports" && TOPIC_PATHS.includes(o.path)));
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(docTitle(o))}</title>
