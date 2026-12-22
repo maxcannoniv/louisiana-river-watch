@@ -10,7 +10,7 @@ import { DIOXANE_FILTER_PATH } from "./filters.ts";
 const BASE = (Bun.env.SITE_URL || "https://louisianariverwatch.com").replace(/\/$/, "");
 export const DOW_PATH = "/dow-hahnville-1-4-dioxane";
 export const REGION_PATH = "/1-4-dioxane-louisiana-river-parishes";
-const PUBLISHED = "2026-12-08", UPDATED = "2026-12-09";
+const PUBLISHED = "2026-12-08", UPDATED = "2026-12-21";
 
 const UC = {
   name: "Union Carbide Corp. St. Charles Operations (Taft/Star)",
@@ -157,7 +157,8 @@ export function dowPage(actions: any[], rec?: { r: any; fits: any } | null): str
   ${faq.map(([q, a]) => `<details open><summary>${esc(q)}</summary><p>${a}</p></details>`).join("")}
 
   <h2>What these records do not show</h2>
-  <div class="box"><p>TRI figures are annual figures reported by the company. They are not monitoring results and do not show concentrations in air, river water or drinking water. This page does not include drinking water test results; River Watch has not yet searched state drinking water records for 1,4-dioxane.</p></div>
+  <div class="box"><p>TRI figures are annual figures reported by the company. They are not monitoring results and do not show concentrations in air, river water or drinking water. This page does not include drinking water test results; River Watch has not yet searched state drinking water records for 1,4-dioxane.</p>
+  <p><strong>Drinking water testing (reported Dec. 9, 2026).</strong> The Louisiana Illuminator reported that St. Charles Parish President Matthew Jewell directed the parish Waterworks Department to arrange independent third-party testing for 1,4-dioxane at Dow's expense, and that the Louisiana Department of Health said it is working with LDEQ and local water systems to test parish drinking water systems for 1,4-dioxane. The same report says Louisiana has no drinking water regulation for 1,4-dioxane. As of Dec. 21, 2026, River Watch had not found published results; this page will add them, with their source, when the parish or the Department of Health publishes them. Source: ${link("https://lailluminator.com/2026/12/09/dow-water-toxin/", "Louisiana Illuminator, Dec. 9, 2026")}.</p></div>
 
   <h2>Source documents</h2><ul>
   ${UC_TRI.filter(t => t.doc).map(t => `<li>${link(envForm(t.doc!), `EPA Envirofacts: TRI release quantities, form ${t.doc} (reporting year ${t.year})`)}</li>`).join("")}
