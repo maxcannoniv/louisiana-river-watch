@@ -380,8 +380,21 @@ export const facilityMeasures = c("facmeasures", (trifd: string, frs: string | n
 // shops). Searches for these places by name land on single records; each gets one page that gathers them.
 const NO_TRI = `NOT EXISTS (SELECT 1 FROM tri_releases t WHERE t.frs_id = f.registry_id)`;
 const HAS_ACTION = `EXISTS (SELECT 1 FROM echo_actions a WHERE a.registry_id = f.registry_id)`;
-export const siteIdsForSitemap = c("siteids", () => q(`SELECT f.registry_id, f.name FROM echo_facilities f
-    WHERE f.parish IN ${SCOPE} AND ${HAS_ACTION} AND ${NO_TRI} ORDER BY f.registry_id`));
+// Index gate (Earn the Answer W13, Dec 21, 2026): a site page is offered to search engines only when ECHO lists at
+// least 2 formal enforcement actions, any penalty, or 10+ listings of any kind (a long run of notices, as for small
+// water systems people search by name). A 200-page sample passed 71 (about 1,800 of 5,114 pages). The rest stay live
+// for visitors and links, as noindex,follow and out of the sitemap.
+const SITE_GATE = `((SELECT count(*) FROM echo_actions a WHERE a.registry_id = f.registry_id AND a.kind = 'formal') >= 2
+    OR EXISTS (SELECT 1 FROM echo_actions a WHERE a.registry_id = f.registry_id AND a.kind = 'formal' AND a.penalty > 0)
+    OR (SELECT count(*) FROM echo_actions a WHERE a.registry_id = f.registry_id) >= 10)`;
+const siteGateSql = `SELECT f.registry_id, f.name FROM echo_facilities f
+    WHERE f.parish IN ${SCOPE} AND ${HAS_ACTION} AND ${NO_TRI} AND ${SITE_GATE} ORDER BY f.registry_id`;
+export const siteIdsForSitemap = c("siteids", () => q(siteGateSql));
+// Sync check for robots tags: true when /sites/{id} passes the gate. Before data loads, nothing is indexable anyway.
+export function siteIndexed(id: string): boolean {
+  if (!file) return false;
+  return cached("siteidx", () => new Set(q(siteGateSql).map((r: any) => String(r.registry_id)))).has(id);
+}
 export const parishSites = c("psites", (parish: string) => q(`SELECT f.registry_id, f.name, f.city, f.programs, count(a.id) n
     FROM echo_facilities f JOIN echo_actions a ON a.registry_id = f.registry_id WHERE f.parish = $1 AND ${NO_TRI} GROUP BY f.registry_id`, [parish]).sort(alpha("name")));
 export const site = c("site", (id: string) => {

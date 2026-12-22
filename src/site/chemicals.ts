@@ -2,7 +2,7 @@
 // Chemicals may be described by their pounds; facilities on these pages are listed alphabetically, never ranked.
 import { COVERED, COVERED_SHORT, PLACES } from "../scope.ts";
 import * as db from "./db.ts";
-import { page, recordPath, clip } from "./render.ts";
+import { page, recordPath, clip, SITE, BASE, SRC } from "./render.ts";
 import { columns, type Pt } from "./charts.ts";
 import { whatIs, term, LOL_SRC } from "./explain.ts";
 import { esc, softCase, PARISH_LABEL, slugify, fmtNum } from "./format.ts";
@@ -46,8 +46,20 @@ export async function chemicalPage(slug: string): Promise<string | null> {
   ${chemicalFilterSection(name, d.info.cas)}
   ${rqBlock(d.rq as any[], name)}
   <h2>About this chemical</h2><p>For what ${esc(name)} is, how it is used, and what health agencies say about it, see the U.S. Agency for Toxic Substances and Disease Registry's <a href="https://wwwn.cdc.gov/TSP/ToxFAQs/ToxFAQsLanding.aspx" rel="nofollow">ToxFAQs</a> and EPA's <a href="https://iris.epa.gov/AtoZ/" rel="nofollow">IRIS assessments</a>, where one exists. Pounds released, by themselves, do not show the concentration of a chemical in air or water, or anyone's exposure.</p>`;
-  return page({ title: `${name}: releases reported in Louisiana parishes (EPA TRI)`, shortTitle: clip(name, 30) + ": releases in Louisiana parishes", path: chemicalPath(name), body,
-    description: `Pounds of ${name} that facilities in ${COVERED} reported releasing to air, water and land each year, from the EPA Toxics Release Inventory, with the facilities that reported it.${hasFilterRow(name, d.info.cas) ? " Also: the federal drinking water limit and filter certifications." : ""}` });
+  const path = chemicalPath(name);
+  const description = `Pounds of ${name} that facilities in ${COVERED} reported releasing to air, water and land each year, from the EPA Toxics Release Inventory, with the facilities that reported it.${hasFilterRow(name, d.info.cas) ? " Also: the federal drinking water limit and filter certifications." : ""}`;
+  // Structured data (Earn the Answer W14): the page's yearly table as a Dataset, plus breadcrumbs. Only figures shown on the page.
+  const jsonld = [
+    { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Chemicals", item: BASE + "/chemicals" }, { "@type": "ListItem", position: 2, name, item: BASE + path }] },
+    { "@context": "https://schema.org", "@type": "Dataset", name: `${name}: releases reported by facilities in Louisiana parishes, ${lo}–${hi}`,
+      description: `Yearly pounds of ${name} released to air, water and land that facilities in ${COVERED} reported to the EPA Toxics Release Inventory (facility-reported figures, compiled by EPA), with the facilities that reported it. Summed by ${SITE}.`,
+      url: BASE + path, temporalCoverage: `${lo}/${hi}`, spatialCoverage: { "@type": "State", name: "Louisiana" }, isAccessibleForFree: true, inLanguage: "en-US",
+      about: { "@type": "ChemicalSubstance", name, ...(d.info.cas ? { identifier: `CAS ${d.info.cas}` } : {}) },
+      variableMeasured: ["Releases to air reported to EPA TRI (pounds)", "Releases to water reported to EPA TRI (pounds)", "Releases to land and injection reported to EPA TRI (pounds)", "Facilities reporting"],
+      isBasedOn: SRC.tri, creator: { "@type": "Organization", name: SITE, url: BASE + "/" } },
+  ];
+  return page({ title: `${name}: releases reported in Louisiana parishes (EPA TRI)`, shortTitle: clip(name, 30) + ": releases in Louisiana parishes", path, body, description, jsonld });
 }
 // EPA's List of Lists entries for the chemical's CAS number. Shown as listed; never compared with the yearly TRI totals.
 function rqBlock(rq: any[], name: string) {

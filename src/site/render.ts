@@ -6,7 +6,7 @@ import { CHART_CSS, CHART_JS } from "./charts.ts";
 import { CONTACT_CSS } from "./contact.ts";
 import { whatIs, LABEL_TERM, term, EXPLAIN_CSS } from "./explain.ts";
 import { MAP_CSS } from "./map.ts";
-import { PAGE_SIZE, triTarget } from "./db.ts";
+import { PAGE_SIZE, triTarget, siteIndexed } from "./db.ts";
 import { PLACES, IN_LA, STATEWIDE } from "../scope.ts";
 
 export const SITE = "Louisiana River Watch";
@@ -28,7 +28,9 @@ export const TOPIC_RECORD_PREFIXES = ["/records/tri/1324222834780"]; // Union Ca
 // INDEX_RECORDS=on: after Google cut the site's search impressions by 95% on Dec 18, 2026, only the hub pages
 // (home, topics, facilities, sites, parishes, chemicals, guides) are offered for indexing. Set INDEX_RECORDS=on to undo.
 export const INDEX_RECORDS = Bun.env.INDEX_RECORDS === "on";
-export const isRecordPage = (path: string) => /^\/records\/(tri|echo|nrc)\//.test(path) || /^\/facilities\/[^/]+\/[^/]+$/.test(path);
+// /sites/{registryId}-{slug} pages below the index gate (db.siteIndexed) are treated like record pages: live, noindex,follow.
+const gatedSite = (path: string) => { const m = path.match(/^\/sites\/(\d+)-/); return !!m && !siteIndexed(m[1]); };
+export const isRecordPage = (path: string) => /^\/records\/(tri|echo|nrc)\//.test(path) || /^\/facilities\/[^/]+\/[^/]+$/.test(path) || gatedSite(path);
 export const indexable = (path: string) => (INDEXING && (INDEX_RECORDS || !isRecordPage(path))) || (INDEX_TOPICS && (TOPIC_PATHS.includes(path) || TOPIC_RECORD_PREFIXES.some(x => path.startsWith(x))));
 // Hidden record pages still pass links on to the hub pages they point at.
 export const robotsFor = (path: string) => indexable(path) ? "index,follow,max-snippet:-1" : INDEXING && isRecordPage(path) ? "noindex,follow" : "noindex,nofollow";
